@@ -350,12 +350,12 @@ function isValentinaMessage(item) {
 
 // Frases pensadas para saludar y animar a quienes están disfrutando del LIVE.
 const NT_PHRASES = [
-  "¡Abracadabra!",
-  "¡Sigue sonriendo!",
-  "¡Qué alegría tenerte por aquí!",
-  "¡Que siga la buena energía en este LIVE!",
-  "¡La magia de este LIVE la haces tú!",
-  "¡Vamos a disfrutar este LIVE!"
+  "¡Epa, qué alegría!",
+  "¡Abracadabra, llegó la buena vibra!",
+  "¡Qué gusto tenerte por aquí!",
+  "¡Que siga la fiesta en este LIVE!",
+  "¡Se siente esa energía bonita!",
+  "¡Vamos a disfrutar este directo!"
 ];
 
 const NT_LIKE_THANKS = [
@@ -367,11 +367,11 @@ const NT_LIKE_THANKS = [
 ];
 
 const NT_FOLLOW_THANKS = [
-  "gracias por seguirme. ¡Bienvenido al LIVE, disfruta mucho!",
-  "gracias por sumarte. ¡Quédate a disfrutar del directo!",
-  "gracias por acompañarnos. ¡Ahora eres parte de esta fiesta!",
-  "gracias por seguirme. ¡Ponte cómodo que seguimos en directo!",
-  "gracias por unirte. ¡La diversión también es tuya!"
+  "muchas gracias por seguir este LIVE. ¡Ponte cómodo y disfruta!",
+  "qué alegría que te unas a esta comunidad. ¡Disfruta el directo!",
+  "gracias por sumarte a esta fiesta. ¡Quédate a disfrutar!",
+  "te mando un abrazo enorme. ¡Que siga la buena energía!",
+  "gracias por estar aquí y apoyar este LIVE. ¡A disfrutar!"
 ];
 
 // Evita repetir una misma alerta si Firebase guarda el mismo aviso con IDs distintos.
@@ -408,6 +408,7 @@ function detectNTEvent(item) {
     return { type: "follow", name };
   }
 
+
   return null;
 }
 
@@ -417,7 +418,7 @@ function addNTLog(text, type) {
   const row = document.createElement("div");
   row.className = "msg";
   const title = document.createElement("strong");
-  title.textContent = type === "like" ? "💖 Quiereme" : "🌟 Nuevo seguidor";
+  title.textContent = type === "like" ? "💖 Quiéreme" : "🌟 Nuevo seguidor";
   const body = document.createElement("div");
   body.textContent = text;
   row.append(title, body);
@@ -427,15 +428,18 @@ function addNTLog(text, type) {
 
 function queueNTAlert(event, test = false) {
   const phrase = pickNT(NT_PHRASES);
-  const thanks = pickNT(event.type === "like" ? NT_LIKE_THANKS : NT_FOLLOW_THANKS);
+  const thanks = event.type === "like"
+    ? pickNT(NT_LIKE_THANKS)
+    : pickNT(NT_FOLLOW_THANKS);
   const text = `${phrase} @${event.name}, ${thanks}`;
   const [voiceName, voiceId] = chooseVoice();
   const key = `nt:${event.type}:${event.name}:${Date.now()}:${Math.random()}`;
-  queue.push({ text, voiceId, key });
+  // Prioridad NT: espera a que termine el audio actual y va antes de comentarios pendientes.
+  queue.unshift({ text, voiceId, key, priority: "nt" });
   addNTLog(text + ` · Voz: ${voiceName}`, event.type);
   $("ntStatus").textContent = test
     ? "Prueba NT añadida a la cola de audio."
-    : `Alerta ${event.type === "like" ? "de quiereme" : "de nuevo seguidor"} detectada.`;
+    : `Alerta ${event.type === "like" ? "de Quiéreme" : "de nuevo seguidor"} detectada.`;
   runQueue();
 }
 
