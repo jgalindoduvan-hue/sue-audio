@@ -1,12 +1,11 @@
 
-
 <!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#100b19">
-<title>Valentina · Audio del chat V38</title>
+<title>Valentina · Audio del chat</title>
 <style>
 :root{color-scheme:dark;--bg:#100b19;--panel:#1b1226;--line:#513166;--pink:#ff36cf;--purple:#a855f7;--text:#f8efff;--muted:#c4b3d2;--good:#6ee7a8;--bad:#ff8b9d}
 *{box-sizing:border-box}
@@ -131,7 +130,7 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
 <h2 style="margin:0 0 10px">Comentarios recientes</h2>
 <div id="log"><div class="msg">Los comentarios nuevos aparecerán aquí.</div></div>
 </section>
-<footer>Valentina Chat Audio V38 · Filtro de comentarios · Firebase rooms/main/messages</footer>
+<footer>Valentina Chat Audio · Audio · Firebase rooms/main/messages</footer>
 </main>
 
 <script type="module">
@@ -499,28 +498,24 @@ function isLiveSystemOrGiftEvent(item) {
 
   const raw = String(item.text ?? item.message ?? "").normalize("NFKC").replace(/\s+/g, " ").trim();
   if (!raw) return true;
-
-  // Regla solicitada: descartar cualquier texto que comience por un número,
-  // por ejemplo «26 Nana» o «38 AlanFrz». Se filtra antes del TTS y del panel.
-  if (/^\p{N}/u.test(raw)) return true;
-
-  // Bloquear avisos de envío/regalo que comiencen con «envió», «envio»,
-  // «envía», «envían», «enviado», «enviada», etc. Se ignoran aunque TikTok
-  // los etiquete erróneamente como comentarios normales (type: "chat").
-  const foldedStart = raw.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
-  if (/^envi(?:o|a|an|aron|ando|ado|ada)\b/u.test(foldedStart)) return true;
+  // TikTok/collector can serialize gift rows as chat text, e.g. "26 Nana".
+  // These must not be spoken or inserted into the recent-comments panel.
+  if (/^\d+(?:[.,]\d+)?(?:\s|$)/u.test(raw)) return true;
+  // A row whose text itself begins with a send-action is a TikTok event notice.
+  if (/^(?:env[ií][oó]|ha\s+enviado|enviaste|sent(?:\s+a)?|gifted)\b/i.test(raw)) return true;
 
   const systemNotice = /\b(?:ha empezado a seguir|empez[oó] a seguir|started following|followed the creator|sigue al creador|joined the live|se ha unido|se uni[oó]|entr[oó] al live|ha compartido el live|comparti[oó] el live|shared the live|ha dado me gusta|dio me gusta al live|liked the live)\b/i;
   if (systemNotice.test(raw)) return true;
 
-  const sendAction = /\b(?:env[ií][oó]|ha enviado|enviaste|sent|gifted|mand[oó])\b/i.test(raw);
-  const giftName = /\b(?:gift|regalos?|rosas?|rose|live\s*fest|fest\s*\d+|heart|coraz[oó]n|diamantes?|diamonds?|monedas?|coins?|lion|le[oó]n|universe|universo|fireworks)\b/i.test(raw);
-  const giftCount = /\b[x×]\s*\d+\b/i.test(raw);
+  const sendAction = /\b(?:env[ií][oó]|ha\s+enviado|enviaste|sent|gifted|mand[oó])\b/i.test(raw);
+  // TikTok puede separar el verbo y el nombre del regalo; «Energía del FEST x3»
+  // también identifica el evento aunque el verbo no esté en item.text.
+  const giftName = /\b(?:gift|regalos?|rosas?|rose|live\s*fest|fest|heart|coraz[oó]n|diamantes?|diamonds?|monedas?|coins?|lion|le[oó]n|universe|universo|fireworks)\b/i.test(raw);
+  const giftCount = /(?:\b[x×]\s*\d+\b|\b\d+\s*[x×])/i.test(raw);
+  const festGift = /\b(?:energ[ií]a\s+del\s+fest|live\s*fest|fest)\b/i.test(raw) && giftCount;
 
-  // Reconoce la variante que estaba pasando al lector: «envió LIVE FEST 26 x8».
   if (sendAction && (giftName || giftCount)) return true;
-  if (/\blive\s*fest\b/i.test(raw) && giftCount) return true;
-  if (/\bfest\s*\d+\b/i.test(raw) && giftCount) return true;
+  if (festGift) return true;
   if (giftName && giftCount) return true;
 
   return false;
