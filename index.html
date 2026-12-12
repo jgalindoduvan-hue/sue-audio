@@ -1,4 +1,5 @@
 
+
 <!doctype html>
 <html lang="es">
 <head>
@@ -480,6 +481,40 @@ function handleNTMessage(item, firebaseId) {
   return true;
 }
 
+function isLiveSystemOrGiftEvent(item) {
+  if (!item || typeof item !== "object") return true;
+
+  // Aunque el publicador etiquete por error un evento como type:"chat",
+  // estos campos de metadatos lo identifican como regalo/notificación.
+  const eventType = String(item.eventType ?? item.kind ?? item.category ?? item.event ?? "").toLowerCase();
+  if (/(?:gift|regalo|donat|follow|follower|share|join|system|notification|like_event)/i.test(eventType)) return true;
+  const eventFields = [
+    "giftId", "giftName", "giftCount", "repeatCount", "diamondCount",
+    "donationAmount", "giftType", "isGift", "isDonation", "isFollowEvent", "systemEvent"
+  ];
+  if (eventFields.some(key => {
+    const value = item[key];
+    return value !== undefined && value !== null && value !== false && value !== "" && value !== 0;
+  })) return true;
+
+  const raw = String(item.text ?? item.message ?? "").normalize("NFKC").replace(/\s+/g, " ").trim();
+  if (!raw) return true;
+  const systemNotice = /\b(?:ha empezado a seguir|empez[oó] a seguir|started following|followed the creator|sigue al creador|joined the live|se ha unido|se uni[oó]|entr[oó] al live|ha compartido el live|comparti[oó] el live|shared the live|ha dado me gusta|dio me gusta al live|liked the live)\b/i;
+  if (systemNotice.test(raw)) return true;
+
+  const sendAction = /\b(?:env[ií][oó]|ha enviado|enviaste|sent|gifted|mand[oó])\b/i.test(raw);
+  const giftName = /\b(?:gift|regalos?|rosas?|rose|live\s*fest|fest\s*\d+|heart|coraz[oó]n|diamantes?|diamonds?|monedas?|coins?|lion|le[oó]n|universe|universo|fireworks)\b/i.test(raw);
+  const giftCount = /\b[x×]\s*\d+\b/i.test(raw);
+
+  // Reconoce la variante que estaba pasando al lector: «envió LIVE FEST 26 x8».
+  if (sendAction && (giftName || giftCount)) return true;
+  if (/\blive\s*fest\b/i.test(raw) && giftCount) return true;
+  if (/\bfest\s*\d+\b/i.test(raw) && giftCount) return true;
+  if (giftName && giftCount) return true;
+
+  return false;
+}
+
 function isHumanComment(item) {
   if (!item || item.type !== "chat") return false;
 
@@ -489,15 +524,13 @@ function isHumanComment(item) {
   }
 
   const raw = String(item.text ?? item.message ?? "").trim();
-
   if (!raw) return false;
-
-  if (/^(?:\/|!)(?:play|skip)\b/i.test(raw)) return false;
-
-  if (/ha empezado a seguir|empez[oó] a seguir|started following|joined the live|se ha unido|entr[oó] al live|ha compartido el live|comparti[oó] el live|shared the live|ha enviado|envi[oó] un regalo|sent a gift|gifted|regalo de|ha dado me gusta|liked the live/i.test(raw)) {
+  if (isLiveSystemOrGiftEvent(item)) {
+    console.debug("[Valentina Audio] Evento del LIVE ignorado:", raw);
     return false;
   }
 
+  if (/^(?:\/|!)(?:play|skip)\b/i.test(raw)) return false;
   return Boolean(sanitizeForSpeech(raw));
 }
 
