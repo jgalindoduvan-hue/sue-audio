@@ -365,75 +365,147 @@ function isValentinaMessage(item) {
 
 // Frases pensadas para saludar y animar a quienes están disfrutando del LIVE.
 const NT_LIKE_THANKS = [
-  "Qué bonito detalle de {nombre}. Gracias por ese Quiéreme y por alegrar el LIVE.",
-  "{nombre} nos acaba de mandar un Quiéreme. Muchísimas gracias por tanto cariño.",
-  "Este cariño se siente, {nombre}. Gracias por apoyar y compartir con nosotros.",
-  "Un abrazo enorme para {nombre}. Gracias por ese Quiéreme tan especial.",
-  "Qué alegría recibir tu apoyo, {nombre}. Gracias por acompañarnos en este directo.",
-  "El LIVE se llena de buena energía con personas como {nombre}. Gracias por tu Quiéreme.",
-  "Muchas gracias por ese detalle, {nombre}. Nos encanta tenerte en esta comunidad.",
-  "Un saludo lleno de cariño para {nombre}. Gracias por ese Quiéreme.",
-  "Gracias por compartir tu buena vibra, {nombre}. Ese Quiéreme nos alegra el día.",
-  "Qué bonito tenerte aquí, {nombre}. Gracias por apoyar este LIVE con tu Quiéreme."
+  "Ese Quiéreme nos cayó como un abrazo, {nombre}. ¡Gracias por estar pendiente del LIVE!",
+  "{nombre}, acabas de ponerle una sonrisa a esta transmisión. ¡Gracias por el detalle!",
+  "¡Qué manera tan bonita de apoyar, {nombre}! Se aprecia muchísimo tu Quiéreme.",
+  "El cariño también se nota en los pequeños gestos. ¡Gracias, {nombre}, por el tuyo!",
+  "{nombre}, te mandamos un saludo hasta donde estés. Gracias por ese apoyo.",
+  "¡Se sintió ese Quiéreme, {nombre}! Gracias por acompañarnos en este directo.",
+  "Con detalles así da gusto compartir el directo. ¡Un abrazo para ti, {nombre}!",
+  "{nombre}, gracias por sumar tu energía a esta comunidad. ¡Quédate a disfrutar!",
+  "¡Qué sorpresa tan agradable! Gracias por el Quiéreme, {nombre}.",
+  "Ese gesto llegó directo al corazón. ¡Gracias por el cariño, {nombre}!",
+  "{nombre}, gracias por hacer una pausa para dejarnos tu apoyo. ¡Se valora!",
+  "¡Tenemos una razón más para sonreír! Gracias por ese Quiéreme, {nombre}.",
+  "La buena vibra se contagia, y tú pusiste de la tuya. ¡Gracias, {nombre}!",
+  "{nombre}, qué gusto verte apoyando el LIVE. ¡Te enviamos un abrazo!",
+  "¡Un aplauso para ese detalle! Gracias por el Quiéreme y por estar aquí, {nombre}.",
+  "Nos alegraste el directo con ese gesto, {nombre}. ¡Mil gracias!",
+  "{nombre}, tu apoyo se suma a una noche de grandes momentos. ¡Gracias!",
+  "¡Así da gusto compartir! Gracias por ese cariño, {nombre}. ¡Eres genial!",
+  "Que nunca falten personas con tu buena energía. ¡Gracias por el Quiéreme, {nombre}!",
+  "{nombre}, recibimos tu detalle con mucha alegría. ¡Gracias por ser parte del LIVE!"
 ];
 
 const NT_FOLLOW_THANKS = [
-  "Damos la bienvenida a {nombre}. Gracias por seguir y unirte a esta familia.",
-  "Qué alegría recibir a {nombre} en el LIVE. Gracias por acompañarnos.",
-  "Ya tenemos a alguien nuevo en la comunidad. Bienvenido, {nombre}, y gracias por seguirnos.",
-  "Un saludo especial para {nombre}. Gracias por formar parte de Sue.",
-  "Nos alegra mucho que estés aquí, {nombre}. Bienvenido y disfruta del directo.",
-  "La familia sigue creciendo. Gracias por seguirnos, {nombre}, y por compartir esta energía.",
-  "Recibimos con mucho cariño a {nombre}. Gracias por unirte a nuestro LIVE.",
-  "Qué gusto tenerte por aquí, {nombre}. Gracias por apoyar y seguir a Sue.",
-  "Un abrazo de bienvenida para {nombre}. Ojalá disfrutes cada momento del LIVE.",
-  "Bienvenido a esta aventura, {nombre}. Gracias por sumarte a nuestra comunidad."
+  "¡Atención, que se suma alguien nuevo! Bienvenido, {nombre}; ponte cómodo.",
+  "{nombre}, ya formas parte de esta aventura. ¡Gracias por seguirnos!",
+  "¡Se abrió una nueva puerta en la comunidad! Qué bueno tenerte aquí, {nombre}.",
+  "Un nuevo nombre se une a la familia: ¡bienvenido, {nombre}!",
+  "{nombre}, esperamos que encuentres buenos momentos y muchas risas en este LIVE.",
+  "¡Qué gusto sumar compañía! Gracias por seguir a Sue, {nombre}.",
+  "La comunidad crece un poquito más contigo. ¡Bienvenido, {nombre}!",
+  "{nombre}, deja las prisas fuera y disfruta del directo. ¡Gracias por unirte!",
+  "¡Tenemos nueva compañía en el LIVE! Un saludo grande para ti, {nombre}.",
+  "Gracias por dar el paso y seguirnos, {nombre}. ¡Que disfrutes el contenido!",
+  "{nombre}, desde ahora tienes un lugar en esta comunidad. ¡Pásalo genial!",
+  "¡Una bienvenida con toda la energía para {nombre}! Gracias por sumarte.",
+  "Otro saludo viaja hacia ti, {nombre}. ¡Gracias por acompañar a Sue!",
+  "{nombre}, qué alegría encontrarte por aquí. ¡Bienvenido a nuestro rincón!",
+  "¡La lista de amigos sigue creciendo! Gracias por seguir, {nombre}.",
+  "Te recibimos con buena música y mejor ambiente, {nombre}. ¡Bienvenido!",
+  "{nombre}, ojalá este directo te saque una sonrisa. ¡Gracias por seguirnos!",
+  "¡Qué bueno que llegaste! Ponte cómodo y disfruta junto a la comunidad, {nombre}.",
+  "Un saludo especial para quien acaba de unirse: ¡bienvenido, {nombre}!",
+  "{nombre}, gracias por elegir acompañarnos. ¡Que tengas un LIVE estupendo!"
 ];
+
+// Baraja independiente por tipo: cada una de las 20 frases se utiliza una vez
+// antes de volver a empezar. Al cambiar de ciclo evita repetir la última frase.
+const ntPhraseCycles = {
+  like: { remaining: [], last: "" },
+  follow: { remaining: [], last: "" }
+};
+
+function pickNT(list, type) {
+  if ($("ntRandomPhrases")?.checked === false) return list[0];
+  const key = type === "follow" ? "follow" : "like";
+  const cycle = ntPhraseCycles[key];
+  if (!cycle.remaining.length) {
+    const bag = [...list];
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    // pop() entrega el último elemento; evita que coincida con el cierre del ciclo anterior.
+    if (bag.length > 1 && bag[bag.length - 1] === cycle.last) {
+      [bag[bag.length - 1], bag[0]] = [bag[0], bag[bag.length - 1]];
+    }
+    cycle.remaining = bag;
+  }
+  const phrase = cycle.remaining.pop();
+  cycle.last = phrase;
+  return phrase;
+}
+
+function formatNTName(value) {
+  const cleaned = String(value ?? "")
+    .normalize("NFKC")
+    .replace(/https?:\/\/\S+/giu, " ")
+    .replace(/^@+/, "")
+    .replace(/[_.]+/gu, " ")
+    .replace(/[\p{So}\p{Sk}\p{Cf}]/gu, " ")
+    .replace(/[^\p{L}\p{M}\s'’\-]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  if (!cleaned) return "";
+  return cleaned.split(" ").map(word =>
+    word.split(/([-’'])/u).map(part => /^[-’']$/u.test(part) ? part :
+      (part ? part.charAt(0).toLocaleUpperCase("es") + part.slice(1).toLocaleLowerCase("es") : part)
+    ).join("")
+  ).join(" ");
+}
+
+function extractMentionName(raw, item = null) {
+  const structuredCandidates = [
+    item?.mentionedUserName, item?.mentionName, item?.targetName,
+    item?.mentionedUser?.displayName, item?.mentionedUser?.nickname,
+    item?.targetUser?.displayName, item?.targetUser?.nickname,
+    item?.mention?.displayName, item?.mention?.nickname
+  ];
+  for (const candidate of structuredCandidates) {
+    const formatted = formatNTName(candidate);
+    if (formatted) return formatted;
+  }
+
+  const clean = String(raw || "")
+    .replace(/https?:\/\/\S+/giu, " ")
+    .replace(/[🌹💖❤️💕✨🎉🥰😍]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  const atIndex = clean.indexOf("@");
+  if (atIndex < 0) return "";
+
+  // El nombre se captura completo hasta una pausa o el comienzo de la frase de agradecimiento.
+  const tail = clean.slice(atIndex + 1).split(/[,;.!?\n]/u, 1)[0].trim();
+  const stopWords = new Set([
+    "gracias", "por", "tu", "tuyo", "tus", "ese", "esa", "eso", "quiéreme", "quiereme",
+    "follow", "seguir", "seguirme", "te", "nos", "quédate", "quedate", "disfruta",
+    "disfruten", "bienvenido", "bienvenida", "bienvenidos", "bienvenidas", "un",
+    "una", "este", "esta", "live", "directo", "comunidad", "familia", "sue"
+  ]);
+  const words = tail.split(/\s+/u);
+  const nameWords = [];
+  for (const word of words) {
+    const token = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    if (!token) continue;
+    if (stopWords.has(token.toLocaleLowerCase("es"))) break;
+    nameWords.push(token);
+    if (nameWords.length >= 8) break;
+  }
+  return formatNTName(nameWords.join(" "));
+}
 
 // Evita repetir una misma alerta si Firebase guarda el mismo aviso con IDs distintos.
 const ntProcessedIds = new Set();
 const ntRecentEvents = new Map();
 const NT_DUPLICATE_WINDOW_MS = 120000;
 
-function pickNT(list) {
-  return $("ntRandomPhrases")?.checked === false ? list[0] : list[Math.floor(Math.random() * list.length)];
-}
-
-function extractMentionName(raw) {
-  const clean = String(raw || "")
-    .replace(/https?:\/\/\S+/giu, " ")
-    .replace(/[🌹💖❤️💕✨🎉🥰😍]+/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const at = clean.match(/@([\p{L}\p{N}][\p{L}\p{N}_.-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}_.-]*){0,2})/u);
-  if (!at) return "";
-
-  const stopWords = new Set([
-    "gracias", "por", "el", "la", "los", "las", "tu", "ese", "esa",
-    "quiéreme", "quiereme", "follow", "seguir", "de", "del", "y", "que",
-    "qué", "te", "nos", "en", "este", "esta", "live"
-  ]);
-  const words = at[1].split(/\s+/u);
-  const nameWords = [];
-  for (const word of words) {
-    const normalized = word.replace(/[.,!?;:]+$/gu, "").toLocaleLowerCase("es");
-    if (!normalized || stopWords.has(normalized)) break;
-    nameWords.push(word.replace(/[.,!?;:]+$/gu, ""));
-    if (nameWords.length >= 3) break;
-  }
-
-  const spoken = sanitizeForSpeech(nameWords.join(" ").replace(/[_.-]+/gu, " "));
-  if (!spoken) return "";
-  return spoken.split(/\s+/u).map(part =>
-    part.charAt(0).toLocaleUpperCase("es") + part.slice(1)
-  ).join(" ");
-}
-
 function detectNTEvent(item) {
   const raw = String(item?.text ?? item?.message ?? "").trim();
   if (!raw) return null;
   const normalized = raw.normalize("NFKC").toLocaleLowerCase("es");
-  const name = extractMentionName(raw) || "amigo";
+  const name = extractMentionName(raw, item) || "Amigo";
 
   if (/gracias\s+por\s+el\s+qui[eé]reme|gracias\s+por\s+ese\s+qui[eé]reme|gracias\s+por\s+tu\s+qui[eé]reme/i.test(normalized)) {
     return { type: "like", name };
@@ -463,8 +535,9 @@ function addNTLog(text, type) {
 
 function queueNTAlert(event, test = false) {
   const templates = event.type === "like" ? NT_LIKE_THANKS : NT_FOLLOW_THANKS;
-  const spokenName = sanitizeForSpeech(String(event.name || "amigo").replace(/^@+/, "").replace(/[_.-]+/gu, " ")) || "Amigo";
-  const text = pickNT(templates).replaceAll("{nombre}", spokenName).replace(/\s+/gu, " ").trim();
+  const spokenName = formatNTName(event.name || "Amigo") || "Amigo";
+  const phraseType = event.type === "follow" ? "follow" : "like";
+  const text = pickNT(templates, phraseType).replaceAll("{nombre}", spokenName).replace(/\s+/gu, " ").trim();
   const [voiceName, voiceId] = chooseVoice();
   const key = `nt:${event.type}:${event.name}:${Date.now()}:${Math.random()}`;
   // Prioridad NT: espera a que termine el audio actual y va antes de comentarios pendientes.
