@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#100b19">
-<title>Valentina · Audio del chat</title>
+<title>Valentina · Audio del chat · NT reconexión</title>
 <style>
 :root{color-scheme:dark;--bg:#100b19;--panel:#1b1226;--line:#513166;--pink:#ff36cf;--purple:#a855f7;--text:#f8efff;--muted:#c4b3d2;--good:#6ee7a8;--bad:#ff8b9d}
 *{box-sizing:border-box}
@@ -135,7 +135,7 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getAuth, signInAnonymously, getIdToken } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { getDatabase, ref, onValue, query, limitToLast } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
 const firebaseConfig = {
@@ -264,13 +264,28 @@ const db = getDatabase(app);
 const room = "main";
 
 let unsubscribe = null;
+let unsubscribeConnectionStatus = null;
 let connected = false;
 let connecting = false;
 let audioUnlocked = false;
 let queue = [];
 let speaking = false;
+const SEEN_IDS_STORAGE_KEY = "valentina_audio_seen_ids_nt_v3";
+const LAST_CREATED_AT_STORAGE_KEY = "valentina_audio_last_created_at_nt_v3";
 let seenIds = new Set();
-let firstSnapshot = true;
+let initialSnapshotHandled = false;
+let lastProcessedCreatedAt = 0;
+let manualDisconnect = false;
+let reconnectTimer = null;
+let reconnectAttempts = 0;
+
+try {
+  const savedIds = JSON.parse(sessionStorage.getItem(SEEN_IDS_STORAGE_KEY) || "[]");
+  if (Array.isArray(savedIds)) seenIds = new Set(savedIds.map(String).slice(-3000));
+  lastProcessedCreatedAt = Number(sessionStorage.getItem(LAST_CREATED_AT_STORAGE_KEY) || 0) || 0;
+} catch (error) {
+  console.warn("[Valentina Audio] No se pudo recuperar el historial de IDs de esta sesión:", error);
+}
 
 const recentContent = new Map();
 const pendingSpeechKeys = new Set();
@@ -349,29 +364,30 @@ function isValentinaMessage(item) {
 }
 
 // Frases pensadas para saludar y animar a quienes están disfrutando del LIVE.
-const NT_PHRASES = [
-  "¡Epa, qué alegría!",
-  "¡Abracadabra, llegó la buena vibra!",
-  "¡Qué gusto tenerte por aquí!",
-  "¡Que siga la fiesta en este LIVE!",
-  "¡Se siente esa energía bonita!",
-  "¡Vamos a disfrutar este directo!"
-];
-
 const NT_LIKE_THANKS = [
-  "gracias por ese quiereme. ¡Disfruta mucho del LIVE!",
-  "muchas gracias por ese cariño. ¡Quédate y disfruta del directo!",
-  "gracias por tu quiereme. ¡Esto se pone mejor contigo aquí!",
-  "te agradezco ese cariño. ¡Vamos a seguir disfrutando del LIVE!",
-  "gracias por ese apoyo. ¡Ponte cómodo y disfruta del show!"
+  "Qué bonito detalle de {nombre}. Gracias por ese Quiéreme y por alegrar el LIVE.",
+  "{nombre} nos acaba de mandar un Quiéreme. Muchísimas gracias por tanto cariño.",
+  "Este cariño se siente, {nombre}. Gracias por apoyar y compartir con nosotros.",
+  "Un abrazo enorme para {nombre}. Gracias por ese Quiéreme tan especial.",
+  "Qué alegría recibir tu apoyo, {nombre}. Gracias por acompañarnos en este directo.",
+  "El LIVE se llena de buena energía con personas como {nombre}. Gracias por tu Quiéreme.",
+  "Muchas gracias por ese detalle, {nombre}. Nos encanta tenerte en esta comunidad.",
+  "Un saludo lleno de cariño para {nombre}. Gracias por ese Quiéreme.",
+  "Gracias por compartir tu buena vibra, {nombre}. Ese Quiéreme nos alegra el día.",
+  "Qué bonito tenerte aquí, {nombre}. Gracias por apoyar este LIVE con tu Quiéreme."
 ];
 
 const NT_FOLLOW_THANKS = [
-  "muchas gracias por seguir este LIVE. ¡Ponte cómodo y disfruta!",
-  "qué alegría que te unas a esta comunidad. ¡Disfruta el directo!",
-  "gracias por sumarte a esta fiesta. ¡Quédate a disfrutar!",
-  "te mando un abrazo enorme. ¡Que siga la buena energía!",
-  "gracias por estar aquí y apoyar este LIVE. ¡A disfrutar!"
+  "Damos la bienvenida a {nombre}. Gracias por seguir y unirte a esta familia.",
+  "Qué alegría recibir a {nombre} en el LIVE. Gracias por acompañarnos.",
+  "Ya tenemos a alguien nuevo en la comunidad. Bienvenido, {nombre}, y gracias por seguirnos.",
+  "Un saludo especial para {nombre}. Gracias por formar parte de Sue.",
+  "Nos alegra mucho que estés aquí, {nombre}. Bienvenido y disfruta del directo.",
+  "La familia sigue creciendo. Gracias por seguirnos, {nombre}, y por compartir esta energía.",
+  "Recibimos con mucho cariño a {nombre}. Gracias por unirte a nuestro LIVE.",
+  "Qué gusto tenerte por aquí, {nombre}. Gracias por apoyar y seguir a Sue.",
+  "Un abrazo de bienvenida para {nombre}. Ojalá disfrutes cada momento del LIVE.",
+  "Bienvenido a esta aventura, {nombre}. Gracias por sumarte a nuestra comunidad."
 ];
 
 // Evita repetir una misma alerta si Firebase guarda el mismo aviso con IDs distintos.
@@ -389,9 +405,28 @@ function extractMentionName(raw) {
     .replace(/[🌹💖❤️💕✨🎉🥰😍]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
-  const mention = clean.match(/@([\p{L}\p{N}_.-]+)/u);
-  if (mention) return sanitizeForSpeech(mention[1]);
-  return "";
+  const at = clean.match(/@([\p{L}\p{N}][\p{L}\p{N}_.-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}_.-]*){0,2})/u);
+  if (!at) return "";
+
+  const stopWords = new Set([
+    "gracias", "por", "el", "la", "los", "las", "tu", "ese", "esa",
+    "quiéreme", "quiereme", "follow", "seguir", "de", "del", "y", "que",
+    "qué", "te", "nos", "en", "este", "esta", "live"
+  ]);
+  const words = at[1].split(/\s+/u);
+  const nameWords = [];
+  for (const word of words) {
+    const normalized = word.replace(/[.,!?;:]+$/gu, "").toLocaleLowerCase("es");
+    if (!normalized || stopWords.has(normalized)) break;
+    nameWords.push(word.replace(/[.,!?;:]+$/gu, ""));
+    if (nameWords.length >= 3) break;
+  }
+
+  const spoken = sanitizeForSpeech(nameWords.join(" ").replace(/[_.-]+/gu, " "));
+  if (!spoken) return "";
+  return spoken.split(/\s+/u).map(part =>
+    part.charAt(0).toLocaleUpperCase("es") + part.slice(1)
+  ).join(" ");
 }
 
 function detectNTEvent(item) {
@@ -427,11 +462,9 @@ function addNTLog(text, type) {
 }
 
 function queueNTAlert(event, test = false) {
-  const phrase = pickNT(NT_PHRASES);
-  const thanks = event.type === "like"
-    ? pickNT(NT_LIKE_THANKS)
-    : pickNT(NT_FOLLOW_THANKS);
-  const text = `${phrase} @${event.name}, ${thanks}`;
+  const templates = event.type === "like" ? NT_LIKE_THANKS : NT_FOLLOW_THANKS;
+  const spokenName = sanitizeForSpeech(String(event.name || "amigo").replace(/^@+/, "").replace(/[_.-]+/gu, " ")) || "Amigo";
+  const text = pickNT(templates).replaceAll("{nombre}", spokenName).replace(/\s+/gu, " ").trim();
   const [voiceName, voiceId] = chooseVoice();
   const key = `nt:${event.type}:${event.name}:${Date.now()}:${Math.random()}`;
   // Prioridad NT: espera a que termine el audio actual y va antes de comentarios pendientes.
@@ -725,99 +758,174 @@ async function activateAudio() {
   );
 }
 
-async function connect() {
-  if (connected || connecting) return;
+function persistSeenState() {
+  try {
+    sessionStorage.setItem(SEEN_IDS_STORAGE_KEY, JSON.stringify([...seenIds].slice(-3000)));
+    sessionStorage.setItem(LAST_CREATED_AT_STORAGE_KEY, String(lastProcessedCreatedAt));
+  } catch (error) {
+    console.warn("[Valentina Audio] No se pudo guardar el historial de esta sesión:", error);
+  }
+}
+
+function rememberSeenId(id) {
+  seenIds.add(String(id));
+  if (seenIds.size > 3000) {
+    const keep = [...seenIds].slice(-2200);
+    seenIds = new Set(keep);
+  }
+}
+
+function attachFirebaseConnectionMonitor() {
+  if (unsubscribeConnectionStatus) return;
+  unsubscribeConnectionStatus = onValue(ref(db, ".info/connected"), snap => {
+    const online = snap.val() === true;
+    if (!online && connected) {
+      connected = false;
+      setStatus("Firebase perdió la conexión. Esperando que vuelva internet…", "bad");
+    } else if (online && !connected && !connecting && !manualDisconnect) {
+      scheduleReconnect("Firebase volvió a estar disponible", 800);
+    }
+  });
+}
+
+function scheduleReconnect(reason = "", delayOverride = null) {
+  if (manualDisconnect || reconnectTimer || connecting) return;
+  const delay = delayOverride ?? Math.min(30000, 1500 * (2 ** Math.min(reconnectAttempts, 5)));
+  reconnectAttempts += 1;
+  const seconds = Math.max(1, Math.round(delay / 1000));
+  setStatus(`Firebase se desconectó${reason ? `: ${reason}` : ""}. Reintentando en ${seconds} s…`, "bad");
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connect(true);
+  }, delay);
+}
+
+async function connect(isRetry = false) {
+  if (connected || connecting || (manualDisconnect && isRetry)) return;
+  if (!isRetry) manualDisconnect = false;
 
   connecting = true;
   $("connect").disabled = true;
-  setStatus("Conectando con Firebase…");
+  setStatus(isRetry ? "Recuperando conexión con Firebase…" : "Conectando con Firebase…");
 
   try {
-    await signInAnonymously(auth);
+    if (auth.currentUser) {
+      await getIdToken(auth.currentUser, true);
+    } else {
+      await signInAnonymously(auth);
+    }
+
+    attachFirebaseConnectionMonitor();
+
+    if (unsubscribe) {
+      unsubscribe();
+      unsubscribe = null;
+    }
 
     const messagesRef = query(
       ref(db, `rooms/${room}/messages`),
-      limitToLast(50)
+      limitToLast(100)
     );
-
-    firstSnapshot = true;
-    seenIds = new Set();
 
     unsubscribe = onValue(
       messagesRef,
       snap => {
         const data = snap.val() || {};
-
         const entries = Object.entries(data).sort(
           (a,b) => (a[1]?.createdAt || 0) - (b[1]?.createdAt || 0)
         );
 
-        if (firstSnapshot) {
-          entries.forEach(([id]) => seenIds.add(id));
-
-          firstSnapshot = false;
+        // El primer snapshot de la sesión es solo historial: se marca, nunca se lee.
+        if (!initialSnapshotHandled) {
+          for (const [id, item] of entries) {
+            rememberSeenId(id);
+            const createdAt = Number(item?.createdAt || 0);
+            if (createdAt > lastProcessedCreatedAt) lastProcessedCreatedAt = createdAt;
+          }
+          initialSnapshotHandled = true;
+          persistSeenState();
           connected = true;
           connecting = false;
-
-          setStatus(
-            "Conectada · esperando comentarios nuevos de los usuarios.",
-            "good"
-          );
-
+          reconnectAttempts = 0;
+          setStatus("Conectada · esperando comentarios nuevos de los usuarios.", "good");
           return;
         }
 
         for (const [id, item] of entries) {
-          if (seenIds.has(id)) continue;
+          const stableId = String(id);
+          if (seenIds.has(stableId)) continue;
 
-          seenIds.add(id);
-          handleNTMessage(item, id); // NT detecta eventos de Valentina sin leer su mensaje original.
-          speakComment(item, id);
+          const createdAt = Number(item?.createdAt || 0);
+          rememberSeenId(stableId);
+
+          // Tras una reconexión no reprocesa registros antiguos que entraron en la ventana limitToLast.
+          if (createdAt && lastProcessedCreatedAt && createdAt < lastProcessedCreatedAt) continue;
+
+          if (createdAt > lastProcessedCreatedAt) lastProcessedCreatedAt = createdAt;
+          handleNTMessage(item, stableId);
+          speakComment(item, stableId);
         }
 
-        if (seenIds.size > 1000) {
-          const currentIds = new Set(entries.map(([id]) => id));
-
-          seenIds = new Set(
-            [...seenIds].filter(id => currentIds.has(id))
-          );
-        }
+        persistSeenState();
+        connected = true;
+        connecting = false;
+        reconnectAttempts = 0;
+        setStatus("Conectada · esperando comentarios nuevos de los usuarios.", "good");
       },
       error => {
         connecting = false;
         connected = false;
-
-        setStatus(`Error de Firebase: ${error.message}`, "bad");
+        if (unsubscribe) {
+          unsubscribe();
+          unsubscribe = null;
+        }
+        scheduleReconnect(error?.message || "sin respuesta del servidor");
       }
     );
-
   } catch (error) {
     connecting = false;
     connected = false;
-
-    setStatus(`No se pudo conectar: ${error.message}`, "bad");
-
+    scheduleReconnect(error?.message || "no se pudo autenticar");
   } finally {
     $("connect").disabled = false;
   }
 }
 
 function disconnect() {
-  if (unsubscribe) unsubscribe();
+  manualDisconnect = true;
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
 
+  if (unsubscribe) unsubscribe();
   unsubscribe = null;
+  if (unsubscribeConnectionStatus) unsubscribeConnectionStatus();
+  unsubscribeConnectionStatus = null;
   connected = false;
   connecting = false;
-  firstSnapshot = true;
 
+  // Se conservan IDs ya vistos para que volver a conectar no reproduzca el historial.
+  persistSeenState();
   queue = [];
   pendingSpeechKeys.clear();
-
   stopCurrentAudio();
   speaking = false;
-
   setStatus("Conexión detenida.");
 }
+
+window.addEventListener("online", () => {
+  if (!manualDisconnect && !connected && !connecting) scheduleReconnect("internet disponible", 800);
+});
+
+window.addEventListener("pagehide", () => {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  if (unsubscribe) unsubscribe();
+  if (unsubscribeConnectionStatus) unsubscribeConnectionStatus();
+  unsubscribe = null;
+  unsubscribeConnectionStatus = null;
+  persistSeenState();
+  stopCurrentAudio();
+});
 
 async function startKeepAlive() {
   try {
@@ -1007,7 +1115,11 @@ document.addEventListener("visibilitychange", async () => {
 });
 
 window.addEventListener("pagehide", () => {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
   if (unsubscribe) unsubscribe();
+  unsubscribe = null;
+  persistSeenState();
   stopCurrentAudio();
 });
 
