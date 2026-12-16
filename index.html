@@ -102,6 +102,8 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
     <label class="check"><input id="ntLikesEnabled" type="checkbox" checked> Alertas de quiereme</label>
     <label class="check"><input id="ntFollowsEnabled" type="checkbox" checked> Alertas de nuevos seguidores</label>
     <label class="check"><input id="ntRandomPhrases" type="checkbox" checked> Elegir frases aleatorias</label>
+    <label class="check"><input id="ntReminderEnabled" type="checkbox" checked> Recordatorio automático cada 10 minutos</label>
+    <p class="note" style="margin:4px 0 0">Mientras la conexión esté activa, Sue recibirá un recordatorio hablado cada 10 minutos.</p>
   </div>
   <div class="buttons" style="margin-top:12px">
     <button id="ntTestLike" type="button">Probar alerta quiereme</button>
@@ -240,6 +242,20 @@ function chooseVoice() {
   return chosen;
 }
 
+// Las alertas NT alternan siempre entre Nana y Ángela, sin afectar la voz de los comentarios.
+const NT_VOICE_SEQUENCE = [
+  VOICES.find(([name]) => name === "Nana"),
+  VOICES.find(([name]) => name === "Ángela")
+].filter(Boolean);
+let ntVoiceRoundRobinIndex = 0;
+
+function chooseNTVoice() {
+  const selected = NT_VOICE_SEQUENCE[ntVoiceRoundRobinIndex % NT_VOICE_SEQUENCE.length]
+    || VOICES[0];
+  ntVoiceRoundRobinIndex++;
+  return selected;
+}
+
 function updateVoiceStatus() {
   const selected = getSelectedVoices();
   const names = selected.map(([name]) => name);
@@ -295,6 +311,9 @@ let currentAudio = null;
 let currentAudioUrl = null;
 let keepAliveWatchdog = null;
 let keepAliveRetryAt = 0;
+let ntReminderTimer = null;
+const NT_REMINDER_INTERVAL_MS = 10 * 60 * 1000;
+const NT_REMINDER_TEXT = "Chicos, recuerden apoyar a Sue. Denle muchos taps, síganla y déjenle un Quiéreme. Cada apoyo cuenta y nos ayuda muchísimo a seguir creciendo.";
 
 const keepAliveAudio = $("keepAliveAudio");
 
@@ -525,7 +544,9 @@ function addNTLog(text, type) {
   const row = document.createElement("div");
   row.className = "msg";
   const title = document.createElement("strong");
-  title.textContent = type === "like" ? "💖 Quiéreme" : "🌟 Nuevo seguidor";
+  title.textContent = type === "reminder"
+    ? "⏰ Recordatorio de apoyo"
+    : type === "like" ? "💖 Quiéreme" : "🌟 Nuevo seguidor";
   const body = document.createElement("div");
   body.textContent = text;
   row.append(title, body);
@@ -538,7 +559,7 @@ function queueNTAlert(event, test = false) {
   const spokenName = formatNTName(event.name || "Amigo") || "Amigo";
   const phraseType = event.type === "follow" ? "follow" : "like";
   const text = pickNT(templates, phraseType).replaceAll("{nombre}", spokenName).replace(/\s+/gu, " ").trim();
-  const [voiceName, voiceId] = chooseVoice();
+  const [voiceName, voiceId] = chooseNTVoice();
   const key = `nt:${event.type}:${event.name}:${Date.now()}:${Math.random()}`;
   // Prioridad NT: espera a que termine el audio actual y va antes de comentarios pendientes.
   queue.unshift({ text, voiceId, key, priority: "nt" });
@@ -547,6 +568,33 @@ function queueNTAlert(event, test = false) {
     ? "Prueba NT añadida a la cola de audio."
     : `Alerta ${event.type === "like" ? "de Quiéreme" : "de nuevo seguidor"} detectada.`;
   runQueue();
+}
+
+function queueNTReminder() {
+  if (!connected || !audioUnlocked || !$("ntReminderEnabled")?.checked) return false;
+
+  const [voiceName, voiceId] = chooseNTVoice();
+  const text = NT_REMINDER_TEXT;
+  const key = `nt:reminder:${Date.now()}:${Math.random()}`;
+  // El recordatorio entra con prioridad NT y se reproduce al terminar el audio actual.
+  queue.unshift({ text, voiceId, key, priority: "nt" });
+  addNTLog(text + ` · Voz: ${voiceName}`, "reminder");
+  $("ntStatus").textContent = `Recordatorio de apoyo enviado a la cola · Voz: ${voiceName}.`;
+  runQueue();
+  return true;
+}
+
+function startNTReminderTimer() {
+  if (ntReminderTimer) return;
+  ntReminderTimer = window.setInterval(() => {
+    // Si Firebase pierde conexión, se omite ese ciclo; el temporizador conserva su cadencia.
+    queueNTReminder();
+  }, NT_REMINDER_INTERVAL_MS);
+}
+
+function stopNTReminderTimer() {
+  if (ntReminderTimer) window.clearInterval(ntReminderTimer);
+  ntReminderTimer = null;
 }
 
 function handleNTMessage(item, firebaseId) {
@@ -921,6 +969,7 @@ async function connect(isRetry = false) {
           connecting = false;
           reconnectAttempts = 0;
           setStatus("Conectada · esperando comentarios nuevos de los usuarios.", "good");
+          startNTReminderTimer();
           return;
         }
 
@@ -944,6 +993,7 @@ async function connect(isRetry = false) {
         connecting = false;
         reconnectAttempts = 0;
         setStatus("Conectada · esperando comentarios nuevos de los usuarios.", "good");
+        startNTReminderTimer();
       },
       error => {
         connecting = false;
@@ -966,6 +1016,7 @@ async function connect(isRetry = false) {
 
 function disconnect() {
   manualDisconnect = true;
+  stopNTReminderTimer();
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;
 
@@ -990,6 +1041,7 @@ window.addEventListener("online", () => {
 });
 
 window.addEventListener("pagehide", () => {
+  stopNTReminderTimer();
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;
   if (unsubscribe) unsubscribe();
@@ -1068,6 +1120,12 @@ $("ntEnabled").addEventListener("change", () => {
   $("ntStatus").textContent = $("ntEnabled").checked
     ? "NT activado: detectando alertas en los mensajes nuevos de Valentina."
     : "NT desactivado: los mensajes de Valentina se ignorarán.";
+});
+
+$("ntReminderEnabled").addEventListener("change", () => {
+  $("ntStatus").textContent = $("ntReminderEnabled").checked
+    ? "Recordatorio automático activado: se reproducirá cada 10 minutos mientras estés conectada."
+    : "Recordatorio automático pausado.";
 });
 
 $("ntTestLike").addEventListener("click", async () => {
