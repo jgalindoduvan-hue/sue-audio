@@ -64,7 +64,7 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
 
 <section class="card">
 <h2 style="margin:0 0 6px">🎙️ Voces disponibles </h2>
-<p class="note">Marca una o varias voces. Si marcas varias, cada comentario nuevo se asignará a una voz distinta, por turnos.</p>
+<p class="note">Puedes elegir la voz para los comentarios. Las alertas NT y los recordatorios usarán la primera voz marcada (por defecto, Ángela).</p>
 <div id="voiceList" class="voice-grid"></div>
 <div class="buttons" style="margin-top:12px">
 <button id="randomMode" type="button" aria-pressed="false">🎲 Modo aleatorio: desactivado</button>
@@ -102,8 +102,8 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
     <label class="check"><input id="ntLikesEnabled" type="checkbox" checked> Alertas de quiereme</label>
     <label class="check"><input id="ntFollowsEnabled" type="checkbox" checked> Alertas de nuevos seguidores</label>
     <label class="check"><input id="ntRandomPhrases" type="checkbox" checked> Elegir frases aleatorias</label>
-    <label class="check"><input id="ntReminderEnabled" type="checkbox" checked> Recordatorio automático cada 10 minutos</label>
-    <p class="note" style="margin:4px 0 0">Mientras la conexión esté activa, Sue recibirá un recordatorio hablado cada 10 minutos.</p>
+    <label class="check"><input id="ntReminderEnabled" type="checkbox" checked> Recordatorio automático cada 8 minutos</label>
+    <p class="note" style="margin:4px 0 0">Cada 8 minutos se elegirá uno de 11 mensajes distintos, sin repetir hasta completar la ronda. Usa la primera voz marcada (por defecto, Ángela).</p>
   </div>
   <div class="buttons" style="margin-top:12px">
     <button id="ntTestLike" type="button">Probar alerta quiereme</button>
@@ -242,18 +242,10 @@ function chooseVoice() {
   return chosen;
 }
 
-// Las alertas NT alternan siempre entre Nana y Ángela, sin afectar la voz de los comentarios.
-const NT_VOICE_SEQUENCE = [
-  VOICES.find(([name]) => name === "Nana"),
-  VOICES.find(([name]) => name === "Ángela")
-].filter(Boolean);
-let ntVoiceRoundRobinIndex = 0;
-
+// NT y los recordatorios usan una sola voz: la primera voz activa en el panel.
+// De forma predeterminada es Ángela; no se alterna con Nana ni con otras voces.
 function chooseNTVoice() {
-  const selected = NT_VOICE_SEQUENCE[ntVoiceRoundRobinIndex % NT_VOICE_SEQUENCE.length]
-    || VOICES[0];
-  ntVoiceRoundRobinIndex++;
-  return selected;
+  return getSelectedVoices()[0] || VOICES[0];
 }
 
 function updateVoiceStatus() {
@@ -312,8 +304,7 @@ let currentAudioUrl = null;
 let keepAliveWatchdog = null;
 let keepAliveRetryAt = 0;
 let ntReminderTimer = null;
-const NT_REMINDER_INTERVAL_MS = 10 * 60 * 1000;
-const NT_REMINDER_TEXT = "Chicos, recuerden apoyar a Sue. Denle muchos taps, síganla y déjenle un Quiéreme. Cada apoyo cuenta y nos ayuda muchísimo a seguir creciendo.";
+const NT_REMINDER_INTERVAL_MS = 8 * 60 * 1000;
 
 const keepAliveAudio = $("keepAliveAudio");
 
@@ -431,14 +422,29 @@ const NT_FOLLOW_THANKS = [
 
 // Baraja independiente por tipo: cada una de las 20 frases se utiliza una vez
 // antes de volver a empezar. Al cambiar de ciclo evita repetir la última frase.
+const NT_REMINDER_PHRASES = [
+  "¿Qué pasó con esos taps, chicos? ¡Se me están quedando dormidos! Vamos con toda, que esa pantalla no se toca sola. ¡A darle duro!",
+  "¡Hey, tú! Sí, tú, el que está detrás de la pantalla mirando en silencio. No te olvides de dejar tu Quiéreme. ¡Que yo sé que estás ahí!",
+  "A ver, quiero conocer a los silenciosos de este LIVE. ¿Dónde están? Déjense ver con unos taps y saluden por el chat. ¡No sean tímidos!",
+  "¡Ey, familia! ¿Tenemos gente nueva por aquí? No se vayan sin conocer a Sue. Regálenle un follow y quédense a compartir un ratito con nosotros.",
+  "¡Familia, necesito que despierten! ¿Dónde está ese equipo que siempre apoya a Sue? ¡Quiero ver esos taps subiendo!",
+  "Oigan, les tengo una misión muy sencilla: entren al perfil de Sue, comprueben que la siguen y vuelvan a dejarle mucho cariño por aquí.",
+  "¡Un momento! Creo que por aquí se perdió algún Quiéreme. ¿Quién se anima a dejarle uno a Sue? ¡No cuesta nada y se agradece muchísimo!",
+  "Si estás pasando un buen rato aquí, hazte notar. Manda unos taps, deja tu Quiéreme y comparte esa buena energía. ¡Que se sienta la familia!",
+  "¡Tengo una pregunta! ¿Cuántos de los que están aquí ya siguen a Sue? Vamos, que quiero ver esos follows y esos nombres por el chat.",
+  "¡A ver de qué está hecha esta comunidad! Vamos a llenar esta pantalla de corazones, taps y buena energía. ¡Que Sue sienta todo ese apoyo!",
+  "¡Oye, tú! Si quieres a Sue, no olvides dejarle tu regalito. Eso sí, aquí solo aceptamos regalos de más de 500 moneditas... ¡JAJAJA! ¡Es broma! Su Quiéreme es más que suficiente. Lo importante es tu cariño y que estés aquí acompañándonos."
+];
+
 const ntPhraseCycles = {
   like: { remaining: [], last: "" },
-  follow: { remaining: [], last: "" }
+  follow: { remaining: [], last: "" },
+  reminder: { remaining: [], last: "" }
 };
 
-function pickNT(list, type) {
-  if ($("ntRandomPhrases")?.checked === false) return list[0];
-  const key = type === "follow" ? "follow" : "like";
+function pickNT(list, type, forceCycle = false) {
+  if (!forceCycle && $("ntRandomPhrases")?.checked === false) return list[0];
+  const key = type === "follow" || type === "reminder" ? type : "like";
   const cycle = ntPhraseCycles[key];
   if (!cycle.remaining.length) {
     const bag = [...list];
@@ -562,7 +568,9 @@ function queueNTAlert(event, test = false) {
   const [voiceName, voiceId] = chooseNTVoice();
   const key = `nt:${event.type}:${event.name}:${Date.now()}:${Math.random()}`;
   // Prioridad NT: espera a que termine el audio actual y va antes de comentarios pendientes.
-  queue.unshift({ text, voiceId, key, priority: "nt" });
+  const entry = { text, voiceId, key, priority: "nt" };
+  queue.unshift(entry);
+  prefetchNextQueueEntries();
   addNTLog(text + ` · Voz: ${voiceName}`, event.type);
   $("ntStatus").textContent = test
     ? "Prueba NT añadida a la cola de audio."
@@ -574,10 +582,12 @@ function queueNTReminder() {
   if (!connected || !audioUnlocked || !$("ntReminderEnabled")?.checked) return false;
 
   const [voiceName, voiceId] = chooseNTVoice();
-  const text = NT_REMINDER_TEXT;
+  const text = pickNT(NT_REMINDER_PHRASES, "reminder", true);
   const key = `nt:reminder:${Date.now()}:${Math.random()}`;
   // El recordatorio entra con prioridad NT y se reproduce al terminar el audio actual.
-  queue.unshift({ text, voiceId, key, priority: "nt" });
+  const entry = { text, voiceId, key, priority: "nt" };
+  queue.unshift(entry);
+  prefetchNextQueueEntries();
   addNTLog(text + ` · Voz: ${voiceName}`, "reminder");
   $("ntStatus").textContent = `Recordatorio de apoyo enviado a la cola · Voz: ${voiceName}.`;
   runQueue();
@@ -585,7 +595,7 @@ function queueNTReminder() {
 }
 
 function startNTReminderTimer() {
-  if (ntReminderTimer) return;
+  if (ntReminderTimer || !connected || !audioUnlocked || !$('ntReminderEnabled')?.checked) return;
   ntReminderTimer = window.setInterval(() => {
     // Si Firebase pierde conexión, se omite ese ciclo; el temporizador conserva su cadencia.
     queueNTReminder();
@@ -738,8 +748,12 @@ async function generateSpeech(text, voiceId) {
   return await response.blob();
 }
 
-async function playText(text, voiceId) {
-  const blob = await generateSpeech(text, voiceId);
+async function playText(entry) {
+  // La generación puede empezar al entrar el comentario en la cola, no al llegar su turno.
+  const blob = entry.audioPromise
+    ? await entry.audioPromise
+    : await generateSpeech(entry.text, entry.voiceId);
+  if (!blob) throw entry.audioError || new Error("No se pudo generar el audio.");
   const url = URL.createObjectURL(blob);
 
   currentAudioUrl = url;
@@ -781,17 +795,31 @@ function stopCurrentAudio() {
   }
 }
 
+function prefetchNextQueueEntries() {
+  // Prepara el siguiente audio mientras suena el actual. Así reduce las pausas
+  // sin saturar el Worker ni acumular demasiadas generaciones en paralelo.
+  for (const entry of queue.slice(0, 1)) {
+    if (entry.audioPromise) continue;
+    entry.audioPromise = generateSpeech(entry.text, entry.voiceId).catch(error => {
+      entry.audioError = error;
+      return null;
+    });
+  }
+}
+
 async function runQueue() {
   if (speaking || !queue.length || !audioUnlocked) return;
+  prefetchNextQueueEntries();
 
   speaking = true;
 
   try {
     while (queue.length && audioUnlocked) {
       const entry = queue.shift();
+      prefetchNextQueueEntries();
 
       try {
-        await playText(entry.text, entry.voiceId);
+        await playText(entry);
       } catch (error) {
         console.error(error);
         $("voiceStatus").textContent = error.message;
@@ -861,6 +889,7 @@ function speakComment(item, firebaseId = "") {
     voiceId,
     key: contentKey
   });
+  prefetchNextQueueEntries();
 
   addLog(username, comment + " · Voz: " + voiceName);
   runQueue();
@@ -902,6 +931,7 @@ function attachFirebaseConnectionMonitor() {
     const online = snap.val() === true;
     if (!online && connected) {
       connected = false;
+      stopNTReminderTimer();
       setStatus("Firebase perdió la conexión. Esperando que vuelva internet…", "bad");
     } else if (online && !connected && !connecting && !manualDisconnect) {
       scheduleReconnect("Firebase volvió a estar disponible", 800);
@@ -1123,9 +1153,13 @@ $("ntEnabled").addEventListener("change", () => {
 });
 
 $("ntReminderEnabled").addEventListener("change", () => {
-  $("ntStatus").textContent = $("ntReminderEnabled").checked
-    ? "Recordatorio automático activado: se reproducirá cada 10 minutos mientras estés conectada."
-    : "Recordatorio automático pausado.";
+  if ($("ntReminderEnabled").checked) {
+    startNTReminderTimer();
+    $("ntStatus").textContent = "Recordatorio automático activado: el siguiente saldrá dentro de 8 minutos mientras estés conectada.";
+  } else {
+    stopNTReminderTimer();
+    $("ntStatus").textContent = "Recordatorio automático pausado.";
+  }
 });
 
 $("ntTestLike").addEventListener("click", async () => {
@@ -1156,6 +1190,7 @@ $("test").addEventListener("click", async () => {
     voiceId,
     key: `__test__${Date.now()}`
   });
+  prefetchNextQueueEntries();
 
   updateVoiceStatus();
   runQueue();
