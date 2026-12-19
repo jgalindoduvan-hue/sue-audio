@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="es">
 <head>
@@ -58,6 +59,10 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
 <button id="connect" class="primary">Conectar con Valentina</button>
 <button id="stop">Detener conexión</button>
 </div>
+<div class="buttons" style="margin-top:10px">
+<button id="commentsPower" type="button" aria-pressed="false">🔴 Comentarios apagados</button>
+</div>
+<p class="note" style="margin-top:8px">Conectar recibe los mensajes de Valentina. La lectura de comentarios solo funciona cuando enciendes el botón Comentarios.</p>
 <p class="note" style="margin-top:12px">Los comentarios antiguos, mensajes propios, regalos y eventos del sistema no se leen en el TTS normal. NT puede detectar los agradecimientos de Valentina si está activado.</p>
 </section>
 
@@ -280,6 +285,7 @@ let unsubscribeConnectionStatus = null;
 let connected = false;
 let connecting = false;
 let audioUnlocked = false;
+let commentsEnabled = false;
 let queue = [];
 let speaking = false;
 const SEEN_IDS_STORAGE_KEY = "valentina_audio_seen_ids_nt_v3";
@@ -847,9 +853,9 @@ async function runQueue() {
 }
 
 function speakComment(item, firebaseId = "") {
-  // Lectura normal de comentarios desactivada: solo se reproducen audios NT.
-  return false;
-  if (!isHumanComment(item)) return false;
+  // La conexión recibe todos los mensajes, pero el TTS normal solo habla
+  // cuando el usuario enciende expresamente el botón Comentarios.
+  if (!commentsEnabled || !isHumanComment(item)) return false;
 
   const username = sanitizeForSpeech(
     item.username || item.nickname || item.displayName || item.uniqueId || ""
@@ -1213,6 +1219,30 @@ $("connect").addEventListener("click", async () => {
   await connect();
 });
 
+function updateCommentsPowerButton() {
+  const button = $("commentsPower");
+  button.textContent = commentsEnabled ? "🟢 Comentarios encendidos" : "🔴 Comentarios apagados";
+  button.setAttribute("aria-pressed", String(commentsEnabled));
+  button.classList.toggle("mode-active", commentsEnabled);
+}
+$("commentsPower").addEventListener("click", async () => {
+  commentsEnabled = !commentsEnabled;
+  if (commentsEnabled) {
+    await activateAudio();
+    $("voiceStatus").textContent = "Lectura de comentarios activada.";
+  } else {
+    // Al apagar comentarios, retirar de la cola solo los comentarios pendientes.
+    const removed = queue.filter(entry => entry.priority !== "nt");
+    queue = queue.filter(entry => entry.priority === "nt");
+    for (const entry of removed) {
+      if (entry?.key) pendingSpeechKeys.delete(entry.key);
+    }
+    $("voiceStatus").textContent = "Lectura de comentarios desactivada. NT sigue funcionando.";
+  }
+  updateCommentsPowerButton();
+  runQueue();
+});
+
 $("stop").addEventListener("click", disconnect);
 
 $("test").addEventListener("click", async () => {
@@ -1326,6 +1356,7 @@ window.addEventListener("pagehide", () => {
 
 updateVoiceStatus();
 updateNTPowerButton();
+updateCommentsPowerButton();
 </script>
 </body>
 </html>
