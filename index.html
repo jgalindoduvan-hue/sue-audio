@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="es">
 <head>
@@ -98,12 +97,17 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
 </div>
 <div id="ntPanel" class="nt-panel">
   <div class="nt-event">
-    <label class="check"><input id="ntEnabled" type="checkbox" checked> Activar notificaciones NT</label>
+    <div class="buttons" style="align-items:center">
+      <button id="ntPower" class="primary" type="button" aria-pressed="false">🔴 NT apagado</button>
+      <span class="note">Este botón controla únicamente las alertas NT.</span>
+    </div>
     <label class="check"><input id="ntLikesEnabled" type="checkbox" checked> Alertas de quiereme</label>
     <label class="check"><input id="ntFollowsEnabled" type="checkbox" checked> Alertas de nuevos seguidores</label>
     <label class="check"><input id="ntRandomPhrases" type="checkbox" checked> Elegir frases aleatorias</label>
-    <label class="check"><input id="ntReminderEnabled" type="checkbox" checked> Recordatorio automático cada 8 minutos</label>
-    <p class="note" style="margin:4px 0 0">Cada 8 minutos se elegirá uno de 11 mensajes distintos, sin repetir hasta completar la ronda. Usa la primera voz marcada (por defecto, Ángela).</p>
+    <label class="check"><input id="ntReminderEnabled" type="checkbox" checked> Recordatorio automático</label>
+    <label for="ntReminderMinutes">Tiempo entre mensajes (minutos)</label>
+    <input id="ntReminderMinutes" type="number" min="1" max="180" step="1" value="8" style="width:100%;padding:10px;border-radius:10px;border:1px solid #70418b;background:#120c1b;color:white">
+    <p class="note" style="margin:4px 0 0">Se elegirá uno de 11 mensajes distintos, sin repetir hasta completar la ronda. Usa la primera voz marcada (por defecto, Ángela).</p>
   </div>
   <div class="buttons" style="margin-top:12px">
     <button id="ntTestLike" type="button">Probar alerta quiereme</button>
@@ -304,7 +308,11 @@ let currentAudioUrl = null;
 let keepAliveWatchdog = null;
 let keepAliveRetryAt = 0;
 let ntReminderTimer = null;
-const NT_REMINDER_INTERVAL_MS = 8 * 60 * 1000;
+let ntEnabled = false;
+function getNTReminderIntervalMs() {
+  const minutes = Math.min(180, Math.max(1, Number($("ntReminderMinutes")?.value) || 8));
+  return minutes * 60 * 1000;
+}
 
 const keepAliveAudio = $("keepAliveAudio");
 
@@ -579,7 +587,7 @@ function queueNTAlert(event, test = false) {
 }
 
 function queueNTReminder() {
-  if (!connected || !audioUnlocked || !$("ntReminderEnabled")?.checked) return false;
+  if (!connected || !audioUnlocked || !ntEnabled || !$("ntReminderEnabled")?.checked) return false;
 
   const [voiceName, voiceId] = chooseNTVoice();
   const text = pickNT(NT_REMINDER_PHRASES, "reminder", true);
@@ -595,11 +603,11 @@ function queueNTReminder() {
 }
 
 function startNTReminderTimer() {
-  if (ntReminderTimer || !connected || !audioUnlocked || !$('ntReminderEnabled')?.checked) return;
+  if (ntReminderTimer || !connected || !audioUnlocked || !ntEnabled || !$('ntReminderEnabled')?.checked) return;
   ntReminderTimer = window.setInterval(() => {
     // Si Firebase pierde conexión, se omite ese ciclo; el temporizador conserva su cadencia.
     queueNTReminder();
-  }, NT_REMINDER_INTERVAL_MS);
+  }, getNTReminderIntervalMs());
 }
 
 function stopNTReminderTimer() {
@@ -608,7 +616,7 @@ function stopNTReminderTimer() {
 }
 
 function handleNTMessage(item, firebaseId) {
-  if (!$("ntEnabled").checked || !isValentinaMessage(item)) return false;
+  if (!ntEnabled || !isValentinaMessage(item)) return false;
   if (firebaseId && ntProcessedIds.has(firebaseId)) return false;
 
   const event = detectNTEvent(item);
@@ -839,6 +847,8 @@ async function runQueue() {
 }
 
 function speakComment(item, firebaseId = "") {
+  // Lectura normal de comentarios desactivada: solo se reproducen audios NT.
+  return false;
   if (!isHumanComment(item)) return false;
 
   const username = sanitizeForSpeech(
@@ -1146,19 +1156,44 @@ $("ntPanelToggle").addEventListener("click", () => {
   $("ntPanelToggle").setAttribute("aria-expanded", String(open));
 });
 
-$("ntEnabled").addEventListener("change", () => {
-  $("ntStatus").textContent = $("ntEnabled").checked
-    ? "NT activado: detectando alertas en los mensajes nuevos de Valentina."
-    : "NT desactivado: los mensajes de Valentina se ignorarán.";
+function updateNTPowerButton() {
+  const button = $("ntPower");
+  button.textContent = ntEnabled ? "🟢 NT encendido" : "🔴 NT apagado";
+  button.setAttribute("aria-pressed", String(ntEnabled));
+  button.classList.toggle("mode-active", ntEnabled);
+}
+$("ntPower").addEventListener("click", () => {
+  ntEnabled = !ntEnabled;
+  if (ntEnabled) {
+    startNTReminderTimer();
+    $("ntStatus").textContent = "NT encendido: solo se reproducirán alertas NT y recordatorios.";
+  } else {
+    stopNTReminderTimer();
+    $("ntStatus").textContent = "NT apagado: no se reproducirán alertas ni recordatorios NT.";
+  }
+  updateNTPowerButton();
 });
 
 $("ntReminderEnabled").addEventListener("change", () => {
-  if ($("ntReminderEnabled").checked) {
+  if ($("ntReminderEnabled").checked && ntEnabled) {
+    stopNTReminderTimer();
     startNTReminderTimer();
-    $("ntStatus").textContent = "Recordatorio automático activado: el siguiente saldrá dentro de 8 minutos mientras estés conectada.";
+    const minutes = Number($("ntReminderMinutes").value) || 8;
+    $("ntStatus").textContent = `Recordatorio automático activado: el siguiente saldrá dentro de ${minutes} minutos mientras estés conectada.`;
   } else {
     stopNTReminderTimer();
-    $("ntStatus").textContent = "Recordatorio automático pausado.";
+    $("ntStatus").textContent = ntEnabled
+      ? "Recordatorio automático pausado."
+      : "Activa NT para habilitar los recordatorios.";
+  }
+});
+$("ntReminderMinutes").addEventListener("change", () => {
+  const field = $("ntReminderMinutes");
+  field.value = String(Math.min(180, Math.max(1, Number(field.value) || 8)));
+  if (ntEnabled && $("ntReminderEnabled").checked) {
+    stopNTReminderTimer();
+    startNTReminderTimer();
+    $("ntStatus").textContent = `Tiempo actualizado: recordatorio cada ${field.value} minutos.`;
   }
 });
 
@@ -1290,6 +1325,7 @@ window.addEventListener("pagehide", () => {
 });
 
 updateVoiceStatus();
+updateNTPowerButton();
 </script>
 </body>
 </html>
