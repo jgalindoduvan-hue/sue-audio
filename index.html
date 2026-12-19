@@ -1,4 +1,5 @@
 
+
 <!doctype html>
 <html lang="es">
 <head>
@@ -43,6 +44,9 @@ input[type=range]{width:100%}
 .music-title{font-weight:700;overflow-wrap:anywhere}
 .music-meta,.music-status{font-size:.88rem;color:var(--muted);margin-top:4px}
 .music-progress{width:100%;height:8px;accent-color:var(--pink);margin:10px 0 2px}
+.music-volume-control{margin-top:12px;padding:10px 12px;border:1px solid #513166;border-radius:10px;background:#0d0915}
+.music-volume-control label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.88rem;margin:0}
+#musicVolume{display:block;width:100%;margin:8px 0 0;cursor:pointer;accent-color:var(--pink)}
 .music-times{display:flex;justify-content:space-between;color:var(--muted);font-size:.78rem}
 .music-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .music-controls button{flex:1 1 130px}
@@ -153,6 +157,10 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
     <div class="note">REPRODUCIENDO AHORA</div>
     <div id="musicCurrentTitle" class="music-title">Todavía no hay canciones</div>
     <div id="musicCurrentRequester" class="music-meta">Esperando un pedido del chat.</div>
+    <div class="music-volume-control">
+      <label for="musicVolume">🔊 Volumen de música: <span id="musicVolumeValue">70%</span></label>
+      <input id="musicVolume" class="music-progress" type="range" min="0" max="100" step="1" value="70">
+    </div>
     <input id="musicProgress" class="music-progress" type="range" min="0" max="1000" value="0" disabled>
     <div class="music-times"><span id="musicElapsed">0:00</span><span id="musicDuration">0:00</span></div>
     <div id="musicStatus" class="music-status">Listo para recibir pedidos.</div>
@@ -1058,6 +1066,7 @@ function musicCreatePlayer() {
     events: {
       onReady: () => {
         musicPlayerReady = true;
+        musicPlayer.setVolume(Number($("musicVolume").value));
         musicSetStatus("Reproductor de YouTube listo.");
       },
       onStateChange: event => {
@@ -1679,7 +1688,13 @@ $("volume").addEventListener("input", () => {
 });
 
 
-$("youtubeKey").value = localStorage.getItem("valentina_audio_youtube_key") || "";
+const DEFAULT_YOUTUBE_API_KEY = "AIzaSyAd4gg4sLEwuI6lzAhtU5ujI4sELhhcctk";
+$("youtubeKey").value = localStorage.getItem("valentina_audio_youtube_key") || DEFAULT_YOUTUBE_API_KEY;
+try {
+  if (!localStorage.getItem("valentina_audio_youtube_key")) {
+    localStorage.setItem("valentina_audio_youtube_key", DEFAULT_YOUTUBE_API_KEY);
+  }
+} catch (_) {}
 $("youtubeKey").addEventListener("change", () => {
   try { localStorage.setItem("valentina_audio_youtube_key", musicGetApiKey()); } catch (_) {}
   musicSetStatus(musicGetApiKey() ? "Clave de YouTube guardada." : "Falta la clave de YouTube Data API v3.");
@@ -1698,6 +1713,13 @@ $("musicPower").addEventListener("click", () => {
       musicPlayNext();
     }
   }
+});
+$("musicVolume").addEventListener("input", () => {
+  const volume = Math.max(0, Math.min(100, Number($("musicVolume").value) || 0));
+  $("musicVolumeValue").textContent = `${volume}%`;
+  try {
+    if (musicPlayerReady && musicPlayer) musicPlayer.setVolume(volume);
+  } catch (_) {}
 });
 $("musicNext").addEventListener("click", musicSkip);
 $("musicClear").addEventListener("click", () => {
