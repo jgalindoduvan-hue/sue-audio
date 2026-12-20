@@ -1,4 +1,5 @@
 
+
 <!doctype html>
 <html lang="es">
 <head>
@@ -162,8 +163,8 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
   <div class="voice-ai-panel">
     <div class="voice-ai-heading">
       <div>
-        <h3 style="margin:0">🎙️ Valentina IA · voz continua</h3>
-        <p class="note" style="margin:4px 0 0">Di «Valentina» y después habla con naturalidad. Puede conversar o controlar la música.</p>
+        <h3 style="margin:0">🎙️ Sue IA · voz continua</h3>
+        <p class="note" style="margin:4px 0 0">Di «Valentina» para activar a Sue y habla con naturalidad. Sue puede conversar o controlar la música.</p>
       </div>
       <button id="voiceAIStart" class="primary" type="button">🎙 Iniciar escucha</button>
     </div>
@@ -174,7 +175,7 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
       <div class="note" style="margin-top:10px">ÚLTIMA PETICIÓN</div>
       <div id="voiceAICommand">Todavía no hay ninguna petición.</div>
     </div>
-    <label for="openrouterKey">OpenRouter · cerebro de Valentina</label>
+    <label for="openrouterKey">OpenRouter · cerebro de Sue</label>
     <input id="openrouterKey" class="music-key" type="password" autocomplete="off" placeholder="Clave OpenRouter">
     <div class="buttons" style="margin-top:8px">
       <button id="openrouterTest" type="button">🔌 Probar conexión con IA</button>
@@ -382,18 +383,43 @@ let musicSearchCache = {};
 let musicAckSpokenFor = "";
 let musicEndHandled = false;
 const MUSIC_QUEUE_LIMIT = 8;
-const MUSIC_ACK_PHRASES = [
-  "¡Excelente elección, {nombre}! Ya está sonando {cancion}. ¡A disfrutarla!",
-  "¡Temazo, {nombre}! Buena petición. Que disfrutes {cancion}.",
-  "¡Eso sí es tener buen gusto, {nombre}! Te ponemos {cancion}.",
-  "¡Pedido cumplido, {nombre}! Sube el ánimo que ya suena {cancion}.",
-  "¡Qué buena canción elegiste, {nombre}! Aquí la tienes: {cancion}.",
-  "¡Vamos con esa, {nombre}! Gracias por la petición; disfruta {cancion}.",
-  "¡Aprobada esa elección, {nombre}! Que suene fuerte {cancion}.",
-  "¡Nos encanta esa petición, {nombre}! Ya puedes disfrutar {cancion}.",
-  "¡Buena música, {nombre}! Tu elección ya está en reproducción: {cancion}.",
-  "¡Así se pide música, {nombre}! Disfruta mucho {cancion}."
+const MUSIC_ACK_PHRASES_VOICE = [
+  "¡Listo! Soy Sue y ya te he puesto {cancion}. ¡Vamos a disfrutarla!",
+  "¡Hecho! Desde la cabina de Sue, ya suena {cancion} para ti.",
+  "¡Qué buena elección! Sue acaba de poner {cancion}. ¡Que no pare!",
+  "¡Marchando! Sue te trae {cancion}; ponte cómodo y disfrútala.",
+  "¡Ya la encontré! Aquí está {cancion}; Sue cumple el pedido.",
+  "¡Uy, esta me gusta! Sue ya lanzó {cancion}. ¡Vamos con ritmo!",
+  "¡Perfecto! Sue pone {cancion} y tú solo encárgate de disfrutar.",
+  "¡Pedido cumplido! {cancion} ya suena; firma Sue, tu DJ de confianza.",
+  "¡A ver qué tal nos sienta esta! Sue te ha puesto {cancion}.",
+  "¡Eso está hecho! Sue ya tiene {cancion} sonando.",
+  "¡La tenemos! {cancion} ya está en marcha. Sue no te deja sin música.",
+  "¡Subimos el ambiente! Sue acaba de poner {cancion} para ti.",
+  "¡Temazo a la vista! Soy Sue y esta vez vamos con {cancion}.",
+  "¡Una buena elección merece buena música! Sue te pone {cancion}.",
+  "¡Y aquí va! {cancion} está sonando. Atentamente, Sue.",
+  "¡Me gusta cómo suena ese pedido! Sue ya preparó {cancion}."
 ];
+const MUSIC_ACK_PHRASES_CHAT = [
+  "¡{nombre}, pedido cumplido! Soy Sue y ya está sonando {cancion}. ¡Disfrútala!",
+  "¡Qué buena petición, {nombre}! Sue pone {cancion} para ti.",
+  "¡{nombre}, ya la tenemos! {cancion} está sonando. ¡Gracias por pedirla!",
+  "¡Vamos con esa, {nombre}! Sue acaba de lanzar {cancion}.",
+  "¡Temazo elegido, {nombre}! Aquí tienes {cancion}, con cariño de Sue.",
+  "¡{nombre}, se hizo realidad! Ya puedes disfrutar {cancion}.",
+  "¡Buena elección! Sue te agradece el pedido, {nombre}. Ya suena {cancion}.",
+  "¡Atención, {nombre}! Sue trae tu canción: {cancion}. ¡A disfrutar!"
+];
+const dynamicPhraseLastIndex = new Map();
+function pickDynamicPhrase(list, key = "general") {
+  if (!list?.length) return "";
+  let index = Math.floor(Math.random() * list.length);
+  const previous = dynamicPhraseLastIndex.get(key);
+  if (list.length > 1 && index === previous) index = (index + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+  dynamicPhraseLastIndex.set(key, index);
+  return list[index];
+}
 try {
   musicSearchCache = JSON.parse(localStorage.getItem("valentina_audio_music_search_cache_v1") || "{}") || {};
 } catch (_) { musicSearchCache = {}; }
@@ -1138,8 +1164,11 @@ function musicCreatePlayer() {
 function musicSpeakCurrentAcknowledgement() {
   if (!musicCurrent || musicAckSpokenFor === musicCurrent.videoId) return;
   musicAckSpokenFor = musicCurrent.videoId;
-  const name = formatNTName(musicCurrent.requester || "Amigo") || "Amigo";
-  const phrase = MUSIC_ACK_PHRASES[Math.floor(Math.random() * MUSIC_ACK_PHRASES.length)]
+  const rawRequester = String(musicCurrent.requester || "Amigo");
+  const isVoiceRequest = normalizeForDedup(rawRequester) === "tu";
+  const name = formatNTName(rawRequester) || "Amigo";
+  const phraseList = isVoiceRequest ? MUSIC_ACK_PHRASES_VOICE : MUSIC_ACK_PHRASES_CHAT;
+  const phrase = pickDynamicPhrase(phraseList, isVoiceRequest ? "music-voice" : "music-chat")
     .replaceAll("{nombre}", name)
     .replaceAll("{cancion}", musicCurrent.title);
   const [voiceName, voiceId] = chooseNTVoice();
@@ -2088,11 +2117,38 @@ function voiceAIStopListening() {
 
 function voiceAIGetFallbackIntent(command) {
   const n = voiceAINormalize(command);
+  if (/\b(?:que cancion esta sonando|que estamos escuchando|cual es la cancion actual|que tema esta puesto)\b/.test(n)) {
+    return {
+      intent:"conversation",
+      reply:musicCurrent
+        ? `Ahora mismo suena ${musicCurrent.title}. ¿Te está gustando?`
+        : "Todavía no tenemos ninguna canción sonando. ¿Ponemos algo?"
+    };
+  }
   const volume = n.match(/\b(?:volumen|sonido)\s*(?:al|a|en)?\s*(\d{1,3})\s*(?:por ciento)?\b/);
-  if (volume) return {intent:"volume", volume:Math.min(100, Number(volume[1])), reply:`Vale, dejo la música al ${Math.min(100, Number(volume[1]))} por ciento.`};
-  if (/\b(siguiente|pasa a la siguiente|salta|skip|otra cancion)\b/.test(n)) return {intent:"skip", reply:"¡Vamos con la siguiente!"};
-  if (/\b(pausa|pausa la musica|deten la musica|para la musica)\b/.test(n)) return {intent:"pause", reply:"Vale, dejamos la música en pausa."};
-  if (/\b(reanuda|continua|sigue|dale play|reanudar)\b/.test(n)) return {intent:"resume", reply:"¡Seguimos con la música!"};
+  if (volume) {
+    const level = Math.min(100, Number(volume[1]));
+    return {intent:"volume", volume:level, reply:pickDynamicPhrase([
+      `¡Marchando! Sue deja la música al ${level} por ciento.`,
+      `¡Hecho! Bajamos o subimos a ${level} por ciento. Tú mandas.`,
+      `Así queda mejor: ${level} por ciento de volumen.`
+    ], "volume")};
+  }
+  if (/\b(siguiente|pasa a la siguiente|salta|skip|otra cancion)\b/.test(n)) return {intent:"skip", reply:pickDynamicPhrase([
+    "¡Vamos con otra! Sue te prepara la siguiente.",
+    "¡Cambio de ritmo! Pasamos a la próxima.",
+    "¡Hecho! A ver qué nos trae la siguiente canción."
+  ], "skip")};
+  if (/\b(pausa|pausa la musica|deten la musica|para la musica)\b/.test(n)) return {intent:"pause", reply:pickDynamicPhrase([
+    "Vale, Sue deja la música en pausa. Me dices cuándo seguimos.",
+    "¡Pausa hecha! Tomamos un respiro y seguimos cuando quieras.",
+    "La dejamos descansando un momento. Aquí sigue Sue."
+  ], "pause")};
+  if (/\b(reanuda|continua|sigue|dale play|reanudar)\b/.test(n)) return {intent:"resume", reply:pickDynamicPhrase([
+    "¡Eso! Sue vuelve a ponerle ritmo a esto.",
+    "¡Seguimos! Que la música no se detenga.",
+    "¡De vuelta al ambiente! Sue reanuda la música."
+  ], "resume")};
   const play = String(command).replace(/^(?:por favor|porfa|oye|hey)?\s*/i, "")
     .replace(/^valentina[\s,.:;!?-]*/i, "")
     .match(/^(?:(?:pon(?:me)?|reproduce(?:me)?|busca(?:me)?|quiero escuchar|quiero oir|pon a sonar|haz sonar)\s+)(?:(?:(?:la|una|otra) cancion(?:\s+de)?|canciones? de|el tema de|los temas de|algo de|musica de|un tema de|el tema)\s+)?(.+)$/i);
@@ -2111,6 +2167,9 @@ function voiceAIGetDirectIntent(command) {
   text = text.replace(/^(?:me puedes|puedes|me podrias|podrias)\s+(?:reproducir|buscar)\s+/i, "reproduce ");
 
   const result = voiceAIGetFallbackIntent(text);
+  if (result.intent === "conversation" && /\b(?:que cancion esta sonando|que estamos escuchando|cual es la cancion actual|que tema esta puesto)\b/.test(voiceAINormalize(text))) {
+    return result;
+  }
   return result.intent === "conversation" ? null : result;
 }
 
@@ -2153,16 +2212,14 @@ async function voiceAICallOpenRouter(command) {
     role: item.role,
     content: String(item.content || "").slice(0,160)
   }));
-  const system = `Eres Valentina, asistente de voz en español. Devuelve SOLO JSON válido con las claves intent, query, volume y reply.
-Intenciones:
-play = quiere poner/buscar una canción, artista o género. query debe contener qué buscar.
-skip = pasar a la siguiente.
-pause = pausar música.
-resume = reanudar música.
-volume = cambiar volumen; volume entre 0 y 100.
-conversation = saludos, preguntas o charla que no ordenan reproducir música.
+  const system = `Eres Sue, la personalidad de voz de esta asistente. La palabra "Valentina" solo sirve para despertarte: tu nombre es Sue.
+Hablas español de forma cercana, alegre, espontánea y expresiva, con humor ligero cuando encaje. No suenes robótica ni repitas siempre el mismo comienzo. Usa frases naturales; puedes referirte a ti misma como Sue de vez en cuando, sin presentarte en cada respuesta.
+Devuelve SOLO JSON válido con intent, query, volume y reply.
+play = quiere poner una canción/artista/género; query contiene qué buscar.
+skip = pasar a la siguiente. pause = pausar música. resume = reanudar. volume = cambiar volumen, 0 a 100.
+conversation = charla, saludo o pregunta que no ordena música.
 "¿Puedes poner Shakira?" es play. "¿Qué canción está sonando?" es conversation.
-No inventes acciones. Habla breve y natural. reply debe ser una frase corta para decir en voz alta.
+No inventes acciones ni datos. Contesta en una frase breve, cálida y con personalidad (máximo 18 palabras).
 Formato: {"intent":"conversation","query":"","volume":50,"reply":"respuesta breve"}.`
 
   const messages = [
@@ -2301,7 +2358,7 @@ async function voiceAISpeak(text) {
       await audio.play();
       await new Promise((resolve, reject) => {
         audio.onended = resolve;
-        audio.onerror = () => reject(new Error("No se pudo reproducir la respuesta de Valentina."));
+        audio.onerror = () => reject(new Error("No se pudo reproducir la respuesta de Sue."));
       });
     } finally {
       URL.revokeObjectURL(url);
@@ -2333,7 +2390,7 @@ async function voiceAIExecute(command) {
   $("voiceAICommand").textContent = cleaned;
   voiceAIProcessing = true;
   voiceAISetStatus("🧠 Entendiendo si es una pregunta o una orden…", true, true);
-  voiceAISetTranscript("Valentina está interpretando: " + cleaned);
+  voiceAISetTranscript("Sue está pensando: " + cleaned);
   try {
     let result;
     const directResult = voiceAIGetDirectIntent(cleaned);
