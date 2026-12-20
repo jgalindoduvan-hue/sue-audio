@@ -39,6 +39,16 @@ input[type=range]{width:100%}
 .note{font-size:.9rem;color:var(--muted)}
 .nt-panel{display:none}.nt-panel.open{display:block}.nt-event{padding:12px;border:1px solid #513166;border-radius:12px;background:#120c1b;margin-top:10px}.nt-event strong{color:#ff8be2}.nt-status{font-size:.9rem;color:var(--muted);margin-top:8px}
 .music-card{border-color:#74419a}
+.voice-ai-panel{margin:14px 0 16px;padding:13px;border:1px solid #74419a;border-radius:13px;background:linear-gradient(135deg,#21102f,#120c1b)}
+.voice-ai-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.voice-ai-heading button{flex:0 0 auto}
+.voice-ai-status{display:flex;align-items:center;gap:9px;margin:12px 0 8px;color:var(--muted);font-size:.9rem}
+.voice-ai-transcript{padding:10px 12px;border:1px solid #392249;border-radius:10px;background:#0d0915;min-height:84px;overflow-wrap:anywhere}
+.voice-ai-transcript #voiceAITranscript{color:#d9c6ed;min-height:24px;margin-top:3px}
+.voice-ai-transcript #voiceAICommand{color:#fff;font-weight:650;min-height:24px;margin-top:3px}
+.voice-ai-panel .dot.listening{background:#4ade80;box-shadow:0 0 12px #4ade8088}
+.voice-ai-panel .dot.active{background:#e879f9;box-shadow:0 0 12px #e879f988}
+@media(max-width:540px){.voice-ai-heading button{width:100%}}
 .music-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .music-now{padding:12px;border:1px solid #513166;border-radius:12px;background:#120c1b;margin-top:12px}
 .music-title{font-weight:700;overflow-wrap:anywhere}
@@ -149,6 +159,25 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
       <p class="note" style="margin:4px 0 0">Pedidos desde el chat: !play artista o canción · !skip para pasar.</p>
     </div>
     <button id="musicPower" type="button" aria-pressed="false">🔴 Música apagada</button>
+  </div>
+  <div class="voice-ai-panel">
+    <div class="voice-ai-heading">
+      <div>
+        <h3 style="margin:0">🎙️ Valentina IA · voz continua</h3>
+        <p class="note" style="margin:4px 0 0">Di «Valentina» y después habla con naturalidad. Puede conversar o controlar la música.</p>
+      </div>
+      <button id="voiceAIStart" class="primary" type="button">🎙 Iniciar escucha</button>
+    </div>
+    <div class="voice-ai-status"><span id="voiceAIDot" class="dot"></span><span id="voiceAIStatus">Desconectada. Pulsa Iniciar escucha y permite el micrófono.</span></div>
+    <div class="voice-ai-transcript">
+      <div class="note">LO QUE HA RECONOCIDO</div>
+      <div id="voiceAITranscript">Esperando que digas «Valentina»…</div>
+      <div class="note" style="margin-top:10px">ÚLTIMA PETICIÓN</div>
+      <div id="voiceAICommand">Todavía no hay ninguna petición.</div>
+    </div>
+    <label for="openrouterKey">OpenRouter · cerebro de Valentina</label>
+    <input id="openrouterKey" class="music-key" type="password" autocomplete="off" placeholder="Clave OpenRouter">
+    <p class="note" style="margin:6px 0 0">La IA distingue preguntas, conversación y órdenes musicales. La clave queda en este navegador para las pruebas.</p>
   </div>
   <label for="youtubeKey">Clave de YouTube Data API v3</label>
   <input id="youtubeKey" class="music-key" type="password" autocomplete="off" placeholder="Pega aquí tu API Key de YouTube">
@@ -392,6 +421,7 @@ const DUPLICATE_WINDOW_MS = 30000;
 
 let currentAudio = null;
 let currentAudioUrl = null;
+let currentSpeechPriority = "";
 let keepAliveWatchdog = null;
 let keepAliveRetryAt = 0;
 let ntReminderTimer = null;
@@ -845,13 +875,25 @@ async function generateSpeech(text, voiceId) {
 
 async function playText(entry) {
   // La generación puede empezar al entrar el comentario en la cola, no al llegar su turno.
-  const blob = entry.audioPromise
-    ? await entry.audioPromise
-    : await generateSpeech(entry.text, entry.voiceId);
-  if (!blob) throw entry.audioError || new Error("No se pudo generar el audio.");
+  const isMusicAcknowledgement = entry?.priority === "music";
+  if (isMusicAcknowledgement) voiceDuckMusic();
+  let blob;
+  try {
+    blob = entry.audioPromise
+      ? await entry.audioPromise
+      : await generateSpeech(entry.text, entry.voiceId);
+  } catch (error) {
+    if (isMusicAcknowledgement && !voiceAIProcessing && !voiceAIWakeActive) voiceRestoreMusic();
+    throw error;
+  }
+  if (!blob) {
+    if (isMusicAcknowledgement && !voiceAIProcessing && !voiceAIWakeActive) voiceRestoreMusic();
+    throw entry.audioError || new Error("No se pudo generar el audio.");
+  }
   const url = URL.createObjectURL(blob);
 
   currentAudioUrl = url;
+  currentSpeechPriority = entry?.priority || "comment";
 
   const audio = new Audio(url);
   currentAudio = audio;
@@ -873,7 +915,9 @@ async function playText(entry) {
     if (currentAudioUrl === url) {
       currentAudioUrl = null;
       currentAudio = null;
+      currentSpeechPriority = "";
     }
+    if (isMusicAcknowledgement && !voiceAIProcessing && !voiceAIWakeActive) voiceRestoreMusic();
   }
 }
 
@@ -1066,7 +1110,7 @@ function musicCreatePlayer() {
     events: {
       onReady: () => {
         musicPlayerReady = true;
-        musicPlayer.setVolume(Number($("musicVolume").value));
+        musicPlayer.setVolume(voiceMusicDuckActive ? 20 : Number($("musicVolume").value));
         musicSetStatus("Reproductor de YouTube listo.");
       },
       onStateChange: event => {
@@ -1717,8 +1761,9 @@ $("musicPower").addEventListener("click", () => {
 $("musicVolume").addEventListener("input", () => {
   const volume = Math.max(0, Math.min(100, Number($("musicVolume").value) || 0));
   $("musicVolumeValue").textContent = `${volume}%`;
+  if (voiceMusicDuckActive) voiceSavedMusicVolume = volume;
   try {
-    if (musicPlayerReady && musicPlayer) musicPlayer.setVolume(volume);
+    if (musicPlayerReady && musicPlayer) musicPlayer.setVolume(voiceMusicDuckActive ? 20 : volume);
   } catch (_) {}
 });
 $("musicNext").addEventListener("click", musicSkip);
@@ -1727,6 +1772,488 @@ $("musicClear").addEventListener("click", () => {
   musicRenderQueue();
   musicSetStatus("Cola de canciones vaciada.");
 });
+
+// ================= VALENTINA IA · ESCUCHA CONTINUA + OPENROUTER =================
+const DEFAULT_OPENROUTER_API_KEY = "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";
+const OPENROUTER_MODEL = "openrouter/free";
+const VoiceSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+let voiceAIRecognition = null;
+let voiceAIRunning = false;
+let voiceAIMode = "standby"; // standby | collecting
+let voiceAICommandParts = [];
+let voiceAIActivationTimer = null;
+let voiceAICommandTimer = null;
+let voiceAIRestartTimer = null;
+let voiceAIProcessing = false;
+let voiceAISpeaking = false;
+let voiceAIWakeActive = false;
+let voiceAIIgnoreUntil = 0;
+let voiceAIHistory = [];
+let voiceMusicDuckActive = false;
+let voiceSavedMusicVolume = null;
+let voiceLastCommandKey = "";
+let voiceLastCommandAt = 0;
+
+$("openrouterKey").value = localStorage.getItem("valentina_audio_openrouter_key") || DEFAULT_OPENROUTER_API_KEY;
+try {
+  if (!localStorage.getItem("valentina_audio_openrouter_key")) {
+    localStorage.setItem("valentina_audio_openrouter_key", DEFAULT_OPENROUTER_API_KEY);
+  }
+} catch (_) {}
+$("openrouterKey").addEventListener("change", () => {
+  try { localStorage.setItem("valentina_audio_openrouter_key", $("openrouterKey").value.trim()); } catch (_) {}
+  voiceAISetStatus($("openrouterKey").value.trim() ? "Clave OpenRouter guardada en este navegador." : "Falta la clave de OpenRouter.", false);
+});
+
+function voiceAINormalize(value) {
+  return String(value || "").toLocaleLowerCase("es-ES")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ").trim();
+}
+
+function voiceAISetStatus(message, active = voiceAIRunning, activated = false) {
+  const dot = $("voiceAIDot");
+  $("voiceAIStatus").textContent = message;
+  dot.classList.toggle("listening", !!active && !activated);
+  dot.classList.toggle("active", !!activated);
+  dot.classList.toggle("good", false);
+  dot.classList.toggle("bad", !active && /error|bloque|no compatible|falta/i.test(message));
+  $("voiceAIStart").textContent = voiceAIRunning ? "⏹ Detener escucha" : "🎙 Iniciar escucha";
+  $("voiceAIStart").classList.toggle("mode-active", voiceAIRunning);
+}
+
+function voiceAISetTranscript(text) {
+  $("voiceAITranscript").textContent = String(text || "");
+}
+
+function voiceAIClearTimers() {
+  if (voiceAIActivationTimer) clearTimeout(voiceAIActivationTimer);
+  if (voiceAICommandTimer) clearTimeout(voiceAICommandTimer);
+  voiceAIActivationTimer = null;
+  voiceAICommandTimer = null;
+}
+
+function voiceAIInterruptCommentTTS() {
+  // Se retiran comentarios pendientes, pero se conservan las alertas NT.
+  const removed = queue.filter(entry => entry?.priority !== "nt");
+  queue = queue.filter(entry => entry?.priority === "nt");
+  for (const entry of removed) {
+    if (entry?.key) pendingSpeechKeys.delete(entry.key);
+  }
+  // Corta un comentario o una confirmación musical que ya esté sonando.
+  if (currentAudio && currentSpeechPriority !== "nt") {
+    const audio = currentAudio;
+    const finish = audio.onended;
+    audio.onended = null;
+    try { audio.pause(); audio.currentTime = 0; } catch (_) {}
+    if (typeof finish === "function") finish();
+  }
+}
+
+function voiceDuckMusic() {
+  if (voiceMusicDuckActive) return;
+  voiceMusicDuckActive = true;
+  voiceSavedMusicVolume = Math.max(0, Math.min(100, Number($("musicVolume").value) || 0));
+  try {
+    if (musicPlayerReady && musicPlayer) musicPlayer.setVolume(20);
+  } catch (_) {}
+  musicSetStatus("🎙 Valentina está escuchando o hablando · música al 20% temporalmente.");
+}
+
+function voiceRestoreMusic() {
+  if (!voiceMusicDuckActive) return;
+  const restore = Math.max(0, Math.min(100, Number(voiceSavedMusicVolume ?? $("musicVolume").value) || 0));
+  voiceMusicDuckActive = false;
+  voiceSavedMusicVolume = null;
+  try {
+    if (musicPlayerReady && musicPlayer) musicPlayer.setVolume(restore);
+  } catch (_) {}
+  musicSetStatus(musicCurrent ? "Reproduciendo ahora." : "Volumen de música restaurado.");
+}
+
+function voiceAIRemoveWakeWord(text) {
+  const match = String(text || "").match(/\bvalentina\b/i);
+  if (!match) return null;
+  return String(text).slice(match.index + match[0].length)
+    .replace(/^[\s,.:;!?¿¡—-]+/, "").trim();
+}
+
+function voiceAIArmExpiry() {
+  if (voiceAIActivationTimer) clearTimeout(voiceAIActivationTimer);
+  voiceAIActivationTimer = setTimeout(() => {
+    if (voiceAIMode !== "collecting") return;
+    if (voiceAICommandParts.join(" ").trim()) {
+      voiceAIFinishCommand();
+    } else {
+      voiceAIMode = "standby";
+      voiceAICommandParts = [];
+      voiceAIWakeActive = false;
+      voiceRestoreMusic();
+      voiceAISetStatus("No llegó ninguna petición. Sigo esperando «Valentina».", true, false);
+      voiceAISetTranscript("Escuchando… di «Valentina» para activar.");
+    }
+  }, 12000);
+}
+
+function voiceAIScheduleFinish() {
+  if (voiceAICommandTimer) clearTimeout(voiceAICommandTimer);
+  voiceAICommandTimer = setTimeout(() => {
+    if (voiceAIMode === "collecting" && voiceAICommandParts.join(" ").trim()) {
+      voiceAIFinishCommand();
+    }
+  }, 2200);
+}
+
+function voiceAIActivateFrom(text) {
+  const trailing = voiceAIRemoveWakeWord(text);
+  if (trailing === null) return false;
+  voiceAIMode = "collecting";
+  voiceAICommandParts = [];
+  voiceAIClearTimers();
+  voiceAIWakeActive = true;
+  voiceAIInterruptCommentTTS();
+  voiceDuckMusic();
+  voiceAISetStatus("¡Aquí estoy! Te escucho. Dime qué necesitas…", true, true);
+  if (trailing) {
+    voiceAICommandParts.push(trailing);
+    voiceAISetTranscript(trailing);
+    voiceAIArmExpiry();
+    voiceAIScheduleFinish();
+  } else {
+    voiceAISetTranscript("Valentina activada. Estoy esperando tu petición…");
+    voiceAIArmExpiry();
+  }
+  return true;
+}
+
+function voiceAIHandleFinalTranscript(transcript) {
+  const phrase = String(transcript || "").trim();
+  if (!phrase || !voiceAIRunning) return;
+  if (Date.now() < voiceAIIgnoreUntil || voiceAIProcessing || voiceAISpeaking) return;
+
+  if (voiceAIMode === "standby") {
+    if (voiceAINormalize(phrase).split(" ").includes("valentina")) {
+      voiceAIActivateFrom(phrase);
+    } else {
+      voiceAISetTranscript(phrase);
+      voiceAISetStatus("Te he oído, pero espero la palabra «Valentina».", true, false);
+    }
+    return;
+  }
+
+  const cleaned = phrase.replace(/\bvalentina\b/ig, "").replace(/\s+/g, " ").trim();
+  if (cleaned) {
+    voiceAICommandParts.push(cleaned);
+    voiceAISetTranscript(voiceAICommandParts.join(" "));
+    voiceAIArmExpiry();
+    voiceAIScheduleFinish();
+  }
+}
+
+function voiceAICreateRecognition() {
+  if (!VoiceSpeechRecognition) {
+    voiceAIRunning = false;
+    voiceAISetStatus("Este navegador no ofrece reconocimiento de voz. Usa Chrome actualizado.", false);
+    return;
+  }
+  voiceAIRecognition = new VoiceSpeechRecognition();
+  voiceAIRecognition.lang = "es-ES";
+  voiceAIRecognition.continuous = true;
+  voiceAIRecognition.interimResults = true;
+  voiceAIRecognition.maxAlternatives = 1;
+
+  voiceAIRecognition.onstart = () => {
+    voiceAISetStatus(voiceAIMode === "collecting"
+      ? "Valentina activada. Te estoy escuchando…"
+      : "Escucha continua activa. Di «Valentina» para activar.", true, voiceAIMode === "collecting");
+  };
+
+  voiceAIRecognition.onresult = event => {
+    let interim = "";
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const result = event.results[i];
+      const transcript = result[0]?.transcript || "";
+      if (result.isFinal) {
+        voiceAIHandleFinalTranscript(transcript);
+      } else {
+        interim += transcript;
+      }
+    }
+    if (interim && !voiceAIProcessing && !voiceAISpeaking) {
+      voiceAISetTranscript(voiceAIMode === "collecting"
+        ? [voiceAICommandParts.join(" "), interim].filter(Boolean).join(" ")
+        : interim);
+    }
+  };
+
+  voiceAIRecognition.onerror = event => {
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      voiceAIRunning = false;
+      clearTimeout(voiceAIRestartTimer);
+      voiceAIRestartTimer = null;
+      voiceAIClearTimers();
+      voiceRestoreMusic();
+      voiceAISetStatus("Micrófono bloqueado. Permite el acceso al micrófono en Chrome.", false);
+    } else if (event.error !== "no-speech" && event.error !== "aborted") {
+      voiceAISetStatus("Aviso del reconocimiento: " + event.error, voiceAIRunning);
+    }
+  };
+
+  voiceAIRecognition.onend = () => {
+    if (voiceAIRunning) {
+      clearTimeout(voiceAIRestartTimer);
+      voiceAIRestartTimer = setTimeout(() => {
+        if (!voiceAIRunning) return;
+        voiceAICreateRecognition();
+        try { voiceAIRecognition.start(); }
+        catch (_) { voiceAISetStatus("Reintentando la escucha…", true); }
+      }, 250);
+    } else {
+      voiceAISetStatus("Escucha desconectada.", false);
+    }
+  };
+}
+
+function voiceAIStartListening() {
+  if (voiceAIRunning) {
+    voiceAIStopListening();
+    return;
+  }
+  if (!VoiceSpeechRecognition) {
+    voiceAISetStatus("No compatible. Abre esta página en Chrome o Edge actualizado.", false);
+    return;
+  }
+  voiceAIRunning = true;
+  voiceAICreateRecognition();
+  try {
+    voiceAIRecognition.start();
+    voiceAISetStatus("Solicitando permiso del micrófono…", true);
+    voiceAISetTranscript("Esperando que digas «Valentina»…");
+  } catch (error) {
+    voiceAIRunning = false;
+    voiceAISetStatus("No se pudo iniciar: " + error.message, false);
+  }
+}
+
+function voiceAIStopListening() {
+  voiceAIRunning = false;
+  voiceAIClearTimers();
+  clearTimeout(voiceAIRestartTimer);
+  voiceAIRestartTimer = null;
+  voiceAIMode = "standby";
+  voiceAICommandParts = [];
+  voiceAIWakeActive = false;
+  try { voiceAIRecognition?.stop(); } catch (_) {}
+  voiceRestoreMusic();
+  voiceAISetStatus("Escucha desconectada.", false);
+}
+
+function voiceAIGetFallbackIntent(command) {
+  const n = voiceAINormalize(command);
+  const volume = n.match(/\b(?:volumen|sonido)\s*(?:al|a|en)?\s*(\d{1,3})\s*(?:por ciento)?\b/);
+  if (volume) return {intent:"volume", volume:Math.min(100, Number(volume[1])), reply:`Vale, dejo la música al ${Math.min(100, Number(volume[1]))} por ciento.`};
+  if (/\b(siguiente|pasa a la siguiente|salta|skip|otra cancion)\b/.test(n)) return {intent:"skip", reply:"¡Vamos con la siguiente!"};
+  if (/\b(pausa|pausa la musica|deten la musica|para la musica)\b/.test(n)) return {intent:"pause", reply:"Vale, dejamos la música en pausa."};
+  if (/\b(reanuda|continua|sigue|dale play|reanudar)\b/.test(n)) return {intent:"resume", reply:"¡Seguimos con la música!"};
+  const play = String(command).replace(/^(?:por favor|porfa|oye|hey)?\s*/i, "")
+    .replace(/^valentina[\s,.:;!?-]*/i, "")
+    .match(/^(?:(?:pon(?:me)?|reproduce(?:me)?|busca(?:me)?|quiero escuchar|quiero oir|pon a sonar|haz sonar)\s+)(?:(?:(?:la|una|otra) cancion(?:\s+de)?|canciones? de|el tema de|los temas de|algo de|musica de|un tema de|el tema)\s+)?(.+)$/i);
+  if (play?.[1]) return {intent:"play", query:play[1].replace(/[,.!?;:]+$/g,"").trim(), reply:"¡Hecho! Voy a buscar esa canción."};
+  return {intent:"conversation", reply:"Ahora mismo no he podido conectar con mi cerebro de IA. ¿Me lo repites en un momento?"};
+}
+
+async function voiceAICallOpenRouter(command) {
+  const apiKey = String($("openrouterKey").value || "").trim();
+  if (!apiKey) throw new Error("Falta la clave de OpenRouter en el panel de Valentina IA.");
+  const history = voiceAIHistory.slice(-8);
+  const system = `Eres Valentina, una asistente de voz en español. Tu tarea es ENTENDER la intención real de lo que acaba de decir el usuario y devolver exclusivamente un objeto JSON válido, sin Markdown ni explicaciones fuera del JSON.
+Clasifica en una sola intención:
+- "play": el usuario ordena o pide que pongas/reproduzcas/busques una canción, artista, grupo, género o música. Extrae en "query" únicamente el artista/canción/género que debe buscarse. Ejemplos: "Valentina, pon una canción de Shakira" => play, query "Shakira"; "quiero escuchar Mägo de Oz" => play, query "Mägo de Oz"; "pon algo de salsa" => play, query "salsa".
+- "skip": quiere saltar, pasar a la siguiente canción o poner otra.
+- "pause": quiere pausar o detener temporalmente la música.
+- "resume": quiere reanudar o continuar la música.
+- "volume": quiere cambiar el volumen; devuelve "volume" como número entre 0 y 100.
+- "conversation": saludos, preguntas, comentarios o conversación que NO sean órdenes musicales. Ejemplos: "¿cómo estás?", "¿qué canción está sonando?", "¿por qué elegiste esa canción?", "cuéntame algo".
+IMPORTANTE:
+- Una pregunta que contiene una petición clara de reproducción, como "¿puedes poner Shakira?", es "play".
+- Una pregunta informativa como "¿qué canción está sonando?" es "conversation".
+- No conviertas una pregunta normal en una búsqueda musical.
+- No inventes que una canción ya está sonando.
+- Responde en español, de forma natural, cálida, breve y variada.
+JSON exacto: {"intent":"play|skip|pause|resume|volume|conversation","query":"","volume":50,"reply":""}. Para "play", query es obligatorio. Para "conversation", reply contiene la respuesta hablada. Para las demás intenciones, reply es una frase breve para decir en voz alta.`;
+
+  const messages = [
+    {role:"system", content:system},
+    ...history,
+    {role:"user", content:command.slice(0,700)}
+  ];
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method:"POST",
+    headers:{
+      "Authorization":"Bearer " + apiKey,
+      "Content-Type":"application/json",
+      "HTTP-Referer": location.href,
+      "X-Title":"Valentina Audio IA"
+    },
+    body:JSON.stringify({
+      model:OPENROUTER_MODEL,
+      messages,
+      temperature:0.25,
+      max_tokens:300
+    })
+  });
+  const bodyText = await response.text();
+  if (!response.ok) throw new Error(`OpenRouter (${response.status}): ${bodyText.slice(0,260)}`);
+  const data = JSON.parse(bodyText);
+  const content = String(data?.choices?.[0]?.message?.content || "").trim();
+  const jsonMatch = content.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) throw new Error("OpenRouter no devolvió una intención válida.");
+  const parsed = JSON.parse(jsonMatch[0]);
+  const allowed = ["play","skip","pause","resume","volume","conversation"];
+  if (!allowed.includes(parsed.intent)) throw new Error("Intención no reconocida por OpenRouter.");
+  if (parsed.intent === "play" && !String(parsed.query || "").trim()) {
+    throw new Error("La IA detectó música, pero no identificó qué canción buscar.");
+  }
+  return parsed;
+}
+
+async function voiceAISpeak(text) {
+  const phrase = String(text || "").trim();
+  if (!phrase) return;
+  voiceAISpeaking = true;
+  voiceAIIgnoreUntil = Date.now() + 60000;
+  voiceDuckMusic();
+  try {
+    const [, voiceId] = chooseNTVoice();
+    const blob = await generateSpeech(phrase, voiceId);
+    if (!blob) throw new Error("No se generó la respuesta de voz.");
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.volume = Number($("volume").value);
+    audio.playbackRate = Number($("speed").value) || 1;
+    try {
+      await audio.play();
+      await new Promise((resolve, reject) => {
+        audio.onended = resolve;
+        audio.onerror = () => reject(new Error("No se pudo reproducir la respuesta de Valentina."));
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } finally {
+    voiceAISpeaking = false;
+    voiceAIIgnoreUntil = Date.now() + 1800;
+    voiceRestoreMusic();
+  }
+}
+
+async function voiceAIExecute(command) {
+  const cleaned = String(command || "").replace(/\s+/g, " ").trim();
+  if (!cleaned) {
+    voiceAIWakeActive = false;
+    voiceRestoreMusic();
+    return;
+  }
+  const duplicateKey = voiceAINormalize(cleaned);
+  const now = Date.now();
+  if (duplicateKey && duplicateKey === voiceLastCommandKey && now - voiceLastCommandAt < 10000) {
+    voiceAIWakeActive = false;
+    voiceRestoreMusic();
+    voiceAISetStatus("Petición repetida ignorada. Sigo escuchando.", true, false);
+    return;
+  }
+  voiceLastCommandKey = duplicateKey;
+  voiceLastCommandAt = now;
+  $("voiceAICommand").textContent = cleaned;
+  voiceAIProcessing = true;
+  voiceAISetStatus("🧠 Entendiendo si es una pregunta o una orden…", true, true);
+  voiceAISetTranscript("Valentina está interpretando: " + cleaned);
+  try {
+    let result;
+    try {
+      result = await voiceAICallOpenRouter(cleaned);
+    } catch (error) {
+      console.warn("[Valentina IA] OpenRouter falló; usando interpretación básica:", error);
+      voiceAISetStatus("OpenRouter no respondió. Intentando entender la orden básica…", true, true);
+      result = voiceAIGetFallbackIntent(cleaned);
+    }
+
+    voiceAIHistory.push({role:"user", content:cleaned});
+    if (result.reply) voiceAIHistory.push({role:"assistant", content:String(result.reply).slice(0,400)});
+    voiceAIHistory = voiceAIHistory.slice(-10);
+
+    if (result.intent === "play") {
+      voiceAISetStatus(`🎵 Buscando: ${result.query}`, true, true);
+      await musicEnqueueRequest("Tú", String(result.query).trim());
+      voiceAISetTranscript(`Orden musical: ${result.query}`);
+      voiceAISetStatus("Petición enviada. Sigo escuchando por si quieres otra cosa.", true, false);
+    } else if (result.intent === "skip") {
+      musicSkip();
+      await voiceAISpeak(result.reply || "¡Vamos con la siguiente canción!");
+    } else if (result.intent === "pause") {
+      try { musicPlayer?.pauseVideo?.(); } catch (_) {}
+      musicSetStatus("Música en pausa por orden de voz.");
+      await voiceAISpeak(result.reply || "Vale, dejamos la música en pausa.");
+    } else if (result.intent === "resume") {
+      if (musicCurrent) {
+        try { musicPlayer?.playVideo?.(); } catch (_) {}
+      } else if (musicQueue.length) {
+        musicEnabled = true;
+        musicUpdatePowerButton();
+        musicPlayNext();
+      } else {
+        await voiceAISpeak("Todavía no hay ninguna canción en la cola.");
+      }
+      if (musicCurrent || musicQueue.length) await voiceAISpeak(result.reply || "¡Seguimos con la música!");
+    } else if (result.intent === "volume") {
+      const volume = Math.max(0, Math.min(100, Number(result.volume) || 0));
+      $("musicVolume").value = String(volume);
+      $("musicVolumeValue").textContent = `${volume}%`;
+      if (voiceMusicDuckActive) voiceSavedMusicVolume = volume;
+      try { if (musicPlayerReady && musicPlayer) musicPlayer.setVolume(voiceMusicDuckActive ? 20 : volume); } catch (_) {}
+      await voiceAISpeak(result.reply || `Vale, dejo la música al ${volume} por ciento.`);
+    } else {
+      await voiceAISpeak(result.reply || "¡Claro! Te escucho.");
+    }
+  } catch (error) {
+    console.error("[Valentina IA]", error);
+    voiceAISetStatus("⚠ " + (error?.message || "No pude completar la petición."), true, false);
+    try { await voiceAISpeak("Se me ha cruzado un cable un momento. ¿Me lo repites?"); } catch (_) {}
+  } finally {
+    voiceAIProcessing = false;
+    voiceAIWakeActive = false;
+    voiceRestoreMusic();
+    if (voiceAIRunning) voiceAISetStatus("Escuchando continuamente. Di «Valentina» para hablar conmigo.", true, false);
+  }
+}
+
+function voiceAIFinishCommand() {
+  voiceAIClearTimers();
+  const command = voiceAICommandParts.join(" ").replace(/\s+/g, " ").trim();
+  voiceAICommandParts = [];
+  voiceAIMode = "standby";
+  if (command) {
+    voiceAISetTranscript(command);
+    voiceAIExecute(command);
+  } else {
+    voiceAIWakeActive = false;
+    voiceRestoreMusic();
+    voiceAISetStatus("Sigo escuchando. Di «Valentina» para activar.", true, false);
+  }
+}
+
+$("voiceAIStart").addEventListener("click", voiceAIStartListening);
+window.addEventListener("pagehide", () => {
+  voiceAIRunning = false;
+  voiceAIClearTimers();
+  clearTimeout(voiceAIRestartTimer);
+  try { voiceAIRecognition?.stop(); } catch (_) {}
+  voiceRestoreMusic();
+});
+voiceAISetStatus("Desconectada. Pulsa Iniciar escucha y permite el micrófono.", false);
+
 musicRenderQueue();
 musicUpdateCurrentUI();
 musicUpdatePowerButton();
