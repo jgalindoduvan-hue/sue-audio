@@ -1,5 +1,4 @@
 
-
 <!doctype html>
 <html lang="es">
 <head>
@@ -1780,7 +1779,7 @@ $("musicClear").addEventListener("click", () => {
 // La clave no se incrusta en el HTML publicado. Se reutiliza la que ya exista
 // en localStorage; en un navegador nuevo se pega una vez en el campo.
 const DEFAULT_OPENROUTER_API_KEY = "";
-const OPENROUTER_MODEL = "openrouter/free";
+const OPENROUTER_MODEL = "openai/gpt-4o-mini";
 const VoiceSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 let voiceAIRecognition = null;
@@ -2101,6 +2100,20 @@ function voiceAIGetFallbackIntent(command) {
   return {intent:"conversation", reply:"Ahora mismo no he podido conectar con mi cerebro de IA. ¿Me lo repites en un momento?"};
 }
 
+function voiceAIGetDirectIntent(command) {
+  let text = String(command || "").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+
+  // Convierte preguntas que expresan una orden inequívoca en un comando local.
+  text = text.replace(/^[¿\s]*/, "").replace(/[?¿¡!]+$/g, "").trim();
+  text = text.replace(/^(?:oye\s+|por favor\s+|porfa\s+)?valentina[\s,.:;!?-]*/i, "");
+  text = text.replace(/^(?:me puedes|puedes|me podrias|podrias)\s+poner\s+/i, "pon ");
+  text = text.replace(/^(?:me puedes|puedes|me podrias|podrias)\s+(?:reproducir|buscar)\s+/i, "reproduce ");
+
+  const result = voiceAIGetFallbackIntent(text);
+  return result.intent === "conversation" ? null : result;
+}
+
 function voiceAIFormatOpenRouterError(error) {
   const raw = String(error?.message || error || "Error desconocido").replace(/\s+/g, " ").trim();
   const statusMatch = raw.match(/OpenRouter\s*\((\d{3})\)/i);
@@ -2123,6 +2136,9 @@ function voiceAIFormatOpenRouterError(error) {
   if (status === 429 || /rate.?limit|too many requests|quota/i.test(raw)) {
     return "Se alcanzó el límite de solicitudes de OpenRouter. Espera a que se restablezca.";
   }
+  if (/no entreg[oó] texto.*\\(length\\)|finish_reason.?length|agot[oó].*tokens/i.test(raw)) {
+    return "El modelo agotó el límite breve de respuesta sin entregar texto. Comprueba la conexión o vuelve a intentarlo.";
+  }
   if (/Failed to fetch|NetworkError|fetch failed|Load failed/i.test(raw)) {
     return "Chrome no pudo completar la conexión. Revisa Internet, CORS o bloqueadores del navegador.";
   }
@@ -2132,80 +2148,115 @@ function voiceAIFormatOpenRouterError(error) {
 async function voiceAICallOpenRouter(command) {
   const apiKey = String($("openrouterKey").value || "").trim();
   if (!apiKey) throw new Error("Falta la clave de OpenRouter. Pégala en el campo y pulsa Probar conexión.");
-  const history = voiceAIHistory.slice(-8);
-  const system = `Eres Valentina, una asistente de voz en español. Tu tarea es ENTENDER la intención real de lo que acaba de decir el usuario y devolver exclusivamente un objeto JSON válido, sin Markdown ni explicaciones fuera del JSON.
-Clasifica en una sola intención:
-- "play": el usuario ordena o pide que pongas/reproduzcas/busques una canción, artista, grupo, género o música. Extrae en "query" únicamente el artista/canción/género que debe buscarse. Ejemplos: "Valentina, pon una canción de Shakira" => play, query "Shakira"; "quiero escuchar Mägo de Oz" => play, query "Mägo de Oz"; "pon algo de salsa" => play, query "salsa".
-- "skip": quiere saltar, pasar a la siguiente canción o poner otra.
-- "pause": quiere pausar o detener temporalmente la música.
-- "resume": quiere reanudar o continuar la música.
-- "volume": quiere cambiar el volumen; devuelve "volume" como número entre 0 y 100.
-- "conversation": saludos, preguntas, comentarios o conversación que NO sean órdenes musicales. Ejemplos: "¿cómo estás?", "¿qué canción está sonando?", "¿por qué elegiste esa canción?", "cuéntame algo".
-IMPORTANTE:
-- Una pregunta que contiene una petición clara de reproducción, como "¿puedes poner Shakira?", es "play".
-- Una pregunta informativa como "¿qué canción está sonando?" es "conversation".
-- No conviertas una pregunta normal en una búsqueda musical.
-- No inventes que una canción ya está sonando.
-- Responde en español, de forma natural, cálida, breve y variada.
-JSON exacto: {"intent":"play|skip|pause|resume|volume|conversation","query":"","volume":50,"reply":""}. Para "play", query es obligatorio. Para "conversation", reply contiene la respuesta hablada. Para las demás intenciones, reply es una frase breve para decir en voz alta.`;
+
+  const history = voiceAIHistory.slice(-4).map(item => ({
+    role: item.role,
+    content: String(item.content || "").slice(0,160)
+  }));
+  const system = `Eres Valentina, asistente de voz en español. Devuelve SOLO JSON válido con las claves intent, query, volume y reply.
+Intenciones:
+play = quiere poner/buscar una canción, artista o género. query debe contener qué buscar.
+skip = pasar a la siguiente.
+pause = pausar música.
+resume = reanudar música.
+volume = cambiar volumen; volume entre 0 y 100.
+conversation = saludos, preguntas o charla que no ordenan reproducir música.
+"¿Puedes poner Shakira?" es play. "¿Qué canción está sonando?" es conversation.
+No inventes acciones. Habla breve y natural. reply debe ser una frase corta para decir en voz alta.
+Formato: {"intent":"conversation","query":"","volume":50,"reply":"respuesta breve"}.`
 
   const messages = [
     {role:"system", content:system},
     ...history,
     {role:"user", content:String(command || "").slice(0,700)}
   ];
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 22000);
-  let response;
-  let bodyText = "";
-  try {
-    response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method:"POST",
-      headers:{
-        "Authorization":"Bearer " + apiKey,
-        "Content-Type":"application/json"
-      },
-      signal: controller.signal,
-      body:JSON.stringify({
-        model:OPENROUTER_MODEL,
-        messages,
-        response_format:{type:"json_object"},
-        provider:{require_parameters:true},
-        temperature:0.25,
-        max_tokens:450
-      })
-    });
-    bodyText = await response.text();
-  } catch (error) {
-    if (error?.name === "AbortError") throw new Error("OpenRouter agotó el tiempo de espera (22 segundos).");
-    if (error instanceof TypeError) throw new Error("No se pudo conectar con OpenRouter desde el navegador: " + (error.message || "fallo de red/CORS"));
-    throw error;
-  } finally {
-    clearTimeout(timeoutId);
+
+  // Ahorro de consumo: el mismo máximo de 140 tokens de conversación del Browser.
+  const tokenBudgets = [140];
+  let data = null;
+  let response = null;
+  let content = "";
+  let message = null;
+
+  for (let attempt = 0; attempt < tokenBudgets.length; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 28000);
+    let bodyText = "";
+
+    try {
+      response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method:"POST",
+        headers:{
+          "Authorization":"Bearer " + apiKey,
+          "Content-Type":"application/json"
+        },
+        signal: controller.signal,
+        body:JSON.stringify({
+          model:OPENROUTER_MODEL,
+          messages,
+          response_format:{type:"json_object"},
+          provider:{require_parameters:true},
+          temperature:0.25,
+          max_tokens:tokenBudgets[attempt]
+        })
+      });
+      bodyText = await response.text();
+    } catch (error) {
+      if (error?.name === "AbortError") throw new Error("OpenRouter agotó el tiempo de espera (28 segundos).");
+      if (error instanceof TypeError) throw new Error("No se pudo conectar con OpenRouter desde el navegador: " + (error.message || "fallo de red/CORS"));
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    try {
+      data = bodyText ? JSON.parse(bodyText) : {};
+    } catch (_) {
+      throw new Error(`OpenRouter devolvió una respuesta que no es JSON (HTTP ${response.status}).`);
+    }
+
+    if (!response.ok) {
+      const detail = data?.error?.message || data?.message || bodyText || "Sin detalle del servidor.";
+      throw new Error(`OpenRouter (${response.status}): ${String(detail).slice(0,260)}`);
+    }
+    if (data?.error) {
+      throw new Error(`OpenRouter: ${String(data.error.message || "error del proveedor").slice(0,220)}`);
+    }
+
+    const choice = data?.choices?.[0];
+    message = choice?.message;
+    const rawContent = message?.content;
+    content = Array.isArray(rawContent)
+      ? rawContent.map(part => typeof part === "string" ? part : (part?.text || "")).join(" ").trim()
+      : String(rawContent || "").trim();
+
+    if (content) break;
+
+    if (choice?.finish_reason === "length" && attempt < tokenBudgets.length - 1) {
+      console.warn(
+        `[Valentina IA] El modelo agotó el límite de ${tokenBudgets[attempt]} tokens sin entregar texto visible.`,
+        {
+          model:data?.model || OPENROUTER_MODEL,
+          completion_tokens:data?.usage?.completion_tokens,
+          reasoning_tokens:data?.usage?.completion_tokens_details?.reasoning_tokens
+        }
+      );
+      continue;
+    }
+
+    const reason = choice?.finish_reason || "sin contenido";
+    const used = data?.usage?.completion_tokens;
+    const reasoning = data?.usage?.completion_tokens_details?.reasoning_tokens;
+    const usageInfo = Number.isFinite(Number(used))
+      ? ` Tokens de salida: ${used}${Number.isFinite(Number(reasoning)) ? `; razonamiento: ${reasoning}` : ""}.`
+      : "";
+    throw new Error(
+      `OpenRouter respondió, pero no entregó texto para Valentina (${reason}). Modelo: ${data?.model || OPENROUTER_MODEL}.${usageInfo}`
+    );
   }
 
-  let data;
-  try {
-    data = bodyText ? JSON.parse(bodyText) : {};
-  } catch (_) {
-    throw new Error(`OpenRouter devolvió una respuesta que no es JSON (HTTP ${response.status}).`);
-  }
-  if (!response.ok) {
-    const detail = data?.error?.message || data?.message || bodyText || "Sin detalle del servidor.";
-    throw new Error(`OpenRouter (${response.status}): ${String(detail).slice(0,260)}`);
-  }
-  if (data?.error) {
-    throw new Error(`OpenRouter: ${String(data.error.message || "error del proveedor").slice(0,220)}`);
-  }
-
-  const message = data?.choices?.[0]?.message;
-  const rawContent = message?.content;
-  const content = Array.isArray(rawContent)
-    ? rawContent.map(part => typeof part === "string" ? part : (part?.text || "")).join(" ").trim()
-    : String(rawContent || "").trim();
   if (!content) {
-    const reason = data?.choices?.[0]?.finish_reason || "sin contenido";
-    throw new Error(`OpenRouter respondió, pero no entregó texto para Valentina (${reason}). Modelo: ${data?.model || OPENROUTER_MODEL}.`);
+    throw new Error("OpenRouter no entregó texto con el límite de salida configurado.");
   }
 
   let parsed;
@@ -2285,10 +2336,17 @@ async function voiceAIExecute(command) {
   voiceAISetTranscript("Valentina está interpretando: " + cleaned);
   try {
     let result;
-    try {
-      result = await voiceAICallOpenRouter(cleaned);
-      voiceAILastConnectionError = "";
-    } catch (error) {
+    const directResult = voiceAIGetDirectIntent(cleaned);
+    if (directResult) {
+      // Órdenes inequívocas resueltas localmente: no consumen tokens ni hacen
+      // una llamada a OpenRouter. Las preguntas y frases ambiguas sí usan IA.
+      result = directResult;
+      voiceAISetStatus("⚡ Orden reconocida localmente. No se ha llamado a OpenRouter.", true, true);
+    } else {
+      try {
+        result = await voiceAICallOpenRouter(cleaned);
+        voiceAILastConnectionError = "";
+      } catch (error) {
       const friendly = voiceAIFormatOpenRouterError(error);
       voiceAILastConnectionError = friendly;
       console.warn("[Valentina IA] Falló OpenRouter; se muestra el motivo real:", error);
@@ -2303,11 +2361,17 @@ async function voiceAIExecute(command) {
         return;
       }
       voiceAISetStatus("OpenRouter no respondió. Ejecutaré esta orden musical de forma básica.", true, true);
+      }
     }
 
-    voiceAIHistory.push({role:"user", content:cleaned});
-    if (result.reply) voiceAIHistory.push({role:"assistant", content:String(result.reply).slice(0,400)});
-    voiceAIHistory = voiceAIHistory.slice(-10);
+    // Solo guardamos contexto de turnos que realmente consultaron la IA.
+    // Cuatro mensajes breves bastan para mantener continuidad sin reenviar
+    // conversaciones largas en cada petición.
+    if (!directResult) {
+      voiceAIHistory.push({role:"user", content:cleaned.slice(0,160)});
+      if (result.reply) voiceAIHistory.push({role:"assistant", content:String(result.reply).slice(0,160)});
+      voiceAIHistory = voiceAIHistory.slice(-4);
+    }
 
     if (result.intent === "play") {
       voiceAISetStatus(`🎵 Buscando: ${result.query}`, true, true);
