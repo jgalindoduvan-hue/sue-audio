@@ -210,7 +210,7 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
     <label class="check"><input id="ntReminderEnabled" type="checkbox" checked> Recordatorio automático</label>
     <label for="ntReminderMinutes">Tiempo entre mensajes (minutos)</label>
     <input id="ntReminderMinutes" type="number" min="1" max="180" step="1" value="8" style="width:100%;padding:10px;border-radius:10px;border:1px solid #70418b;background:#120c1b;color:white">
-    <p class="note" style="margin:4px 0 0">Se elegirá uno de 11 mensajes distintos, sin repetir hasta completar la ronda. Usa la primera voz marcada (por defecto, Ángela).</p>
+    <p class="note" style="margin:4px 0 0">Se elegirá uno de 12 mensajes distintos, sin repetir hasta completar la ronda. Usa la primera voz marcada (por defecto, Ángela).</p>
   </div>
   <div class="buttons" style="margin-top:12px">
     <button id="ntTestLike" type="button">Probar alerta quiereme</button>
@@ -633,65 +633,54 @@ function isValentinaMessage(item) {
 
 // Frases pensadas para saludar y animar a quienes están disfrutando del LIVE.
 const NT_LIKE_THANKS = [
-  "Ese Quiéreme nos cayó como un abrazo, {nombre}. ¡Gracias por estar pendiente del LIVE!",
-  "{nombre}, acabas de ponerle una sonrisa a esta transmisión. ¡Gracias por el detalle!",
-  "¡Qué manera tan bonita de apoyar, {nombre}! Se aprecia muchísimo tu Quiéreme.",
-  "El cariño también se nota en los pequeños gestos. ¡Gracias, {nombre}, por el tuyo!",
-  "{nombre}, te mandamos un saludo hasta donde estés. Gracias por ese apoyo.",
-  "¡Se sintió ese Quiéreme, {nombre}! Gracias por acompañarnos en este directo.",
-  "Con detalles así da gusto compartir el directo. ¡Un abrazo para ti, {nombre}!",
-  "{nombre}, gracias por sumar tu energía a esta comunidad. ¡Quédate a disfrutar!",
-  "¡Qué sorpresa tan agradable! Gracias por el Quiéreme, {nombre}.",
-  "Ese gesto llegó directo al corazón. ¡Gracias por el cariño, {nombre}!",
-  "{nombre}, gracias por hacer una pausa para dejarnos tu apoyo. ¡Se valora!",
-  "¡Tenemos una razón más para sonreír! Gracias por ese Quiéreme, {nombre}.",
-  "La buena vibra se contagia, y tú pusiste de la tuya. ¡Gracias, {nombre}!",
-  "{nombre}, qué gusto verte apoyando el LIVE. ¡Te enviamos un abrazo!",
-  "¡Un aplauso para ese detalle! Gracias por el Quiéreme y por estar aquí, {nombre}.",
-  "Nos alegraste el directo con ese gesto, {nombre}. ¡Mil gracias!",
-  "{nombre}, tu apoyo se suma a una noche de grandes momentos. ¡Gracias!",
-  "¡Así da gusto compartir! Gracias por ese cariño, {nombre}. ¡Eres genial!",
-  "Que nunca falten personas con tu buena energía. ¡Gracias por el Quiéreme, {nombre}!",
-  "{nombre}, recibimos tu detalle con mucha alegría. ¡Gracias por ser parte del LIVE!"
+  "¡Gracias por ese Quiéreme, {nombre}! Que tengas una Navidad preciosa. ¡Un abrazo!",
+  "Que la magia de la Navidad te acompañe, {nombre}. ¡Gracias por tanto cariño!",
+  "¡Un abrazo enorme para ti, {nombre}! Espero que nos acompañes también el próximo año.",
+  "¡Ese corazoncito es un regalito! Gracias, {nombre}.",
+  "¡Felices fiestas, {nombre}! Que el Año Nuevo te traiga muchísimas alegrías.",
+  "¡Gracias por ese cariño tan bonito! Un abrazo navideño, {nombre}.",
+  "¡{nombre}, gracias por estar aquí! Ojalá sigamos compartiendo momentos el próximo año.",
+  "¡Qué bonito detalle! Que tengas una Navidad llena de amor, {nombre}.",
+  "¡Gracias, corazón! Esperamos verte por aquí también el próximo año, {nombre}.",
+  "¡Un brindis por ti! Gracias por ese Quiéreme, {nombre}.",
+  "Que disfrutes muchísimo estas fiestas, {nombre}. ¡Gracias por acompañarnos!",
+  "¡Ese cariño vale oro! Gracias por regalarnos una sonrisa, {nombre}.",
+  "¡{nombre}, que tengas una Navidad maravillosa y un Año Nuevo espectacular!",
+  "¡Gracias por formar parte de esta familia! Te mandamos un abrazo, {nombre}.",
+  "¡Que el próximo año nos encuentre celebrando juntos otra vez! Gracias, {nombre}."
 ];
 
 const NT_FOLLOW_THANKS = [
-  "¡Atención, que se suma alguien nuevo! Bienvenido, {nombre}; ponte cómodo.",
-  "{nombre}, ya formas parte de esta aventura. ¡Gracias por seguirnos!",
-  "¡Se abrió una nueva puerta en la comunidad! Qué bueno tenerte aquí, {nombre}.",
-  "Un nuevo nombre se une a la familia: ¡bienvenido, {nombre}!",
-  "{nombre}, esperamos que encuentres buenos momentos y muchas risas en este LIVE.",
-  "¡Qué gusto sumar compañía! Gracias por seguir a Sue, {nombre}.",
-  "La comunidad crece un poquito más contigo. ¡Bienvenido, {nombre}!",
-  "{nombre}, deja las prisas fuera y disfruta del directo. ¡Gracias por unirte!",
-  "¡Tenemos nueva compañía en el LIVE! Un saludo grande para ti, {nombre}.",
-  "Gracias por dar el paso y seguirnos, {nombre}. ¡Que disfrutes el contenido!",
-  "{nombre}, desde ahora tienes un lugar en esta comunidad. ¡Pásalo genial!",
-  "¡Una bienvenida con toda la energía para {nombre}! Gracias por sumarte.",
-  "Otro saludo viaja hacia ti, {nombre}. ¡Gracias por acompañar a Sue!",
-  "{nombre}, qué alegría encontrarte por aquí. ¡Bienvenido a nuestro rincón!",
-  "¡La lista de amigos sigue creciendo! Gracias por seguir, {nombre}.",
-  "Te recibimos con buena música y mejor ambiente, {nombre}. ¡Bienvenido!",
-  "{nombre}, ojalá este directo te saque una sonrisa. ¡Gracias por seguirnos!",
-  "¡Qué bueno que llegaste! Ponte cómodo y disfruta junto a la comunidad, {nombre}.",
-  "Un saludo especial para quien acaba de unirse: ¡bienvenido, {nombre}!",
-  "{nombre}, gracias por elegir acompañarnos. ¡Que tengas un LIVE estupendo!"
+  "¡Bienvenido a esta familia, {nombre}! Que tengas una Navidad maravillosa.",
+  "¡Gracias por seguirnos, {nombre}! Esperamos verte también el próximo año.",
+  "¡{nombre}, ya tienes tu sitio en esta fiesta! ¡Felices fiestas!",
+  "¡Qué alegría tenerte aquí! Que disfrutes mucho estas fiestas, {nombre}.",
+  "¡Un nuevo miembro para nuestra familia! Gracias por unirte, {nombre}.",
+  "¡Bienvenido, corazón! Que el Año Nuevo venga cargado de cosas bonitas para ti.",
+  "¡{nombre}, gracias por acompañarnos! Ojalá compartamos muchas aventuras el próximo año.",
+  "¡La familia sigue creciendo! Un abrazo navideño para ti, {nombre}.",
+  "¡Gracias por formar parte de esta comunidad! ¡Feliz Navidad, {nombre}!",
+  "¡Que no faltes el próximo año, {nombre}! Aquí seguiremos con música y diversión.",
+  "¡Bienvenido a nuestra locura bonita! Que tengas unas fiestas increíbles.",
+  "¡{nombre}, qué bonito regalo tenerte por aquí! ¡Felices fiestas!",
+  "¡Gracias por seguirnos! Que la alegría y el cariño te acompañen siempre, {nombre}.",
+  "¡Otro corazón que se une a la familia! ¡Te esperamos el próximo año, {nombre}!",
+  "¡Bienvenido! Que esta Navidad sea especial y que sigamos compartiendo muchos momentos, {nombre}."
 ];
 
-// Baraja independiente por tipo: cada una de las 20 frases se utiliza una vez
-// antes de volver a empezar. Al cambiar de ciclo evita repetir la última frase.
 const NT_REMINDER_PHRASES = [
-  "¿Qué pasó con esos taps, chicos? ¡Se me están quedando dormidos! Vamos con toda, que esa pantalla no se toca sola. ¡A darle duro!",
-  "¡Hey, tú! Sí, tú, el que está detrás de la pantalla mirando en silencio. No te olvides de dejar tu Quiéreme. ¡Que yo sé que estás ahí!",
-  "A ver, quiero conocer a los silenciosos de este LIVE. ¿Dónde están? Déjense ver con unos taps y saluden por el chat. ¡No sean tímidos!",
-  "¡Ey, familia! ¿Tenemos gente nueva por aquí? No se vayan sin conocer a Sue. Regálenle un follow y quédense a compartir un ratito con nosotros.",
-  "¡Familia, necesito que despierten! ¿Dónde está ese equipo que siempre apoya a Sue? ¡Quiero ver esos taps subiendo!",
-  "Oigan, les tengo una misión muy sencilla: entren al perfil de Sue, comprueben que la siguen y vuelvan a dejarle mucho cariño por aquí.",
-  "¡Un momento! Creo que por aquí se perdió algún Quiéreme. ¿Quién se anima a dejarle uno a Sue? ¡No cuesta nada y se agradece muchísimo!",
-  "Si estás pasando un buen rato aquí, hazte notar. Manda unos taps, deja tu Quiéreme y comparte esa buena energía. ¡Que se sienta la familia!",
-  "¡Tengo una pregunta! ¿Cuántos de los que están aquí ya siguen a Sue? Vamos, que quiero ver esos follows y esos nombres por el chat.",
-  "¡A ver de qué está hecha esta comunidad! Vamos a llenar esta pantalla de corazones, taps y buena energía. ¡Que Sue sienta todo ese apoyo!",
-  "¡Oye, tú! Si quieres a Sue, no olvides dejarle tu regalito. Eso sí, aquí solo aceptamos regalos de más de 500 moneditas... ¡JAJAJA! ¡Es broma! Su Quiéreme es más que suficiente. Lo importante es tu cariño y que estés aquí acompañándonos."
+  "¡Familiaaa! ¡Que esta Navidad nos encuentre unidos y con mucha música!",
+  "¡Vamos a llenar este LIVE de corazones y buenos deseos!",
+  "¡Que no falten las risas, la música y la buena compañía!",
+  "¡Sue y toda esta familia les desean unas fiestas maravillosas!",
+  "¡Disfrutemos estos últimos días de diciembre con toda la energía!",
+  "¡Que el espíritu navideño se apodere de este LIVE!",
+  "¡Gracias a todos por acompañarnos! ¡Esperamos verlos también el próximo año!",
+  "¡Se acerca la Navidad! ¡Dejen sus buenos deseos por el chat!",
+  "¡Que el Año Nuevo nos encuentre compartiendo más música y alegría!",
+  "¡Un abrazo enorme para todos los que hacen especial esta comunidad!",
+  "¡Todavía queda mucha Navidad por celebrar! ¡Que siga la fiesta!",
+  "¡Gracias por estar aquí! ¡Les deseamos felices fiestas y esperamos verlos el próximo año!"
 ];
 
 const ntPhraseCycles = {
@@ -1296,6 +1285,15 @@ function musicCreatePlayer() {
     }
   });
 }
+function musicCleanTitleForSpeech(value) {
+  return String(value || "")
+    .replace(/\s*[-|–—:]\s*(?:official\s*)?(?:lyric\s*)?video.*$/i, "")
+    .replace(/\s*\((?:official\s*)?(?:lyric\s*)?video[^)]*\)/ig, "")
+    .replace(/\s*\[(?:official\s*)?(?:lyric\s*)?video[^\]]*\]/ig, "")
+    .replace(/\b(?:official\s+music\s+video|official\s+video|lyric\s+video|lyrics?\s+video|visualizer|audio\s+official|HD|4K)\b/ig, "")
+    .replace(/\s{2,}/g, " ").replace(/^[\s-–—|:]+|[\s-–—|:]+$/g, "").trim();
+}
+
 function musicSpeakCurrentAcknowledgement() {
   if (!musicCurrent || musicCurrent.skipAck || musicAckSpokenFor === musicCurrent.videoId) return;
   musicAckSpokenFor = musicCurrent.videoId;
@@ -1305,7 +1303,7 @@ function musicSpeakCurrentAcknowledgement() {
   const phraseList = isVoiceRequest ? MUSIC_ACK_PHRASES_VOICE : MUSIC_ACK_PHRASES_CHAT;
   const phrase = pickDynamicPhrase(phraseList, isVoiceRequest ? "music-voice" : "music-chat")
     .replaceAll("{nombre}", name)
-    .replaceAll("{cancion}", musicCurrent.title);
+    .replaceAll("{cancion}", musicCleanTitleForSpeech(musicCurrent.title) || musicCurrent.title);
   const [voiceName, voiceId] = chooseNTVoice();
   const entry = {
     text: phrase, voiceId,
@@ -2130,13 +2128,31 @@ let voiceAIProcessing = false;
 let voiceAISpeaking = false;
 let voiceAIWakeActive = false;
 let voiceAIIgnoreUntil = 0;
+const VOICE_AI_MEMORY_KEY = "valentina_voice_ai_memory_v2";
 let voiceAIHistory = [];
+try {
+  const savedMemory = JSON.parse(localStorage.getItem(VOICE_AI_MEMORY_KEY) || "[]");
+  if (Array.isArray(savedMemory)) {
+    voiceAIHistory = savedMemory
+      .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+      .slice(-16)
+      .map(item => ({role:item.role, content:item.content.slice(0,420)}));
+  }
+} catch (_) { voiceAIHistory = []; }
+function voiceAISaveMemory() {
+  try { localStorage.setItem(VOICE_AI_MEMORY_KEY, JSON.stringify(voiceAIHistory.slice(-16))); }
+  catch (error) { console.warn("[Valentina IA] No se pudo guardar la memoria local:", error); }
+}
 let voiceMusicDuckActive = false;
 let voiceAISilenceActive = false;
 let voiceAIWasMusicPlaying = false;
 let voiceAIWasKeepAlivePlaying = false;
 let voiceAIResumeMusicAfterCommand = false;
 let voiceAIDeferredComments = [];
+let voiceAICurrentAudio = null;
+let voiceAICurrentAudioFinish = null;
+let voiceAICurrentAudioUrl = null;
+let voiceAISpeechGeneration = 0;
 let voiceSavedMusicVolume = null;
 let voiceLastCommandKey = "";
 let voiceLastCommandAt = 0;
@@ -2214,13 +2230,19 @@ function voiceAIClearTimers() {
 }
 
 function voiceAIInterruptCommentTTS() {
-  // Se pausa la voz que estuviera sonando y se conserva la cola completa:
-  // comentarios, NT, recordatorios y confirmaciones se reanudarán al terminar.
-  if (currentSpeechEntry) {
+  // Invalida también cualquier generación Fish Audio que todavía no haya terminado.
+  voiceAISpeechGeneration += 1;
+  // Corta tanto el TTS de comentarios/NT como una respuesta propia de Valentina.
+  // La cola queda pendiente para reanudarse cuando termine la escucha.
+  if (currentSpeechEntry && !queue.some(entry => entry?.key && entry.key === currentSpeechEntry.key)) {
     queue.unshift(currentSpeechEntry);
     if (currentSpeechEntry.key) pendingSpeechKeys.add(currentSpeechEntry.key);
   }
   stopCurrentAudio();
+  if (voiceAICurrentAudio) {
+    try { voiceAICurrentAudio.pause(); voiceAICurrentAudio.currentTime = 0; } catch (_) {}
+    if (voiceAICurrentAudioFinish) voiceAICurrentAudioFinish();
+  }
 }
 
 function voiceAIStartSilence() {
@@ -2405,20 +2427,28 @@ function voiceAICreateRecognition() {
       const result = event.results[i];
       const transcript = result[0]?.transcript || "";
       if (result.isFinal) {
-        voiceAIHandleFinalTranscript(transcript);
+        // Si el wake word llega mientras una respuesta de Valentina suena,
+        // se interrumpe antes de procesar el resto del resultado.
+        if (voiceAIMode === "standby" && voiceAINormalize(transcript).split(" ").includes("valentina")) {
+          voiceAIActivateFrom(transcript);
+        } else if (!voiceAIProcessing && !voiceAISpeaking) {
+          voiceAIHandleFinalTranscript(transcript);
+        }
       } else {
         interim += transcript;
       }
     }
-    if (interim && !voiceAIProcessing && !voiceAISpeaking) {
-      if (voiceAIMode === "standby" && voiceAINormalize(interim).split(" ").includes("valentina")) {
-        // El interim activa el silencio en cuanto el navegador reconoce el nombre.
-        // No guardamos aún el resto del interim: esperamos el texto final para no duplicar la orden.
+    if (interim) {
+      const hasWakeWord = voiceAINormalize(interim).split(" ").includes("valentina");
+      if (voiceAIMode === "standby" && hasWakeWord) {
+        // Silencio inmediato al reconocer el nombre, incluso antes del resultado final.
         voiceAIActivateFrom("Valentina");
       }
-      voiceAISetTranscript(voiceAIMode === "collecting"
-        ? [voiceAICommandParts.join(" "), interim.replace(/\bvalentina\b/ig, "").trim()].filter(Boolean).join(" ")
-        : interim);
+      if (voiceAIMode === "collecting") {
+        voiceAISetTranscript([voiceAICommandParts.join(" "), interim.replace(/\bvalentina\b/ig, "").trim()].filter(Boolean).join(" "));
+      } else if (!voiceAIProcessing && !voiceAISpeaking) {
+        voiceAISetTranscript(interim);
+      }
     }
   };
 
@@ -2586,13 +2616,13 @@ async function voiceAICallOpenRouter(command) {
   const apiKey = String($("openrouterKey").value || "").trim();
   if (!apiKey) throw new Error("Falta la clave de OpenRouter. Pégala en el campo y pulsa Probar conexión.");
 
-  const history = voiceAIHistory.slice(-4).map(item => ({
+  const history = voiceAIHistory.slice(-12).map(item => ({
     role: item.role,
-    content: String(item.content || "").slice(0,160)
+    content: String(item.content || "").slice(0,420)
   }));
   const system = `Tu nombre es Valentina. La persona con la que hablas se llama Sue y debes dirigirte a ella como Sue, con naturalidad.
 La palabra "Valentina" es tu palabra de activación y también tu nombre; no confundas los nombres: TÚ eres Valentina y la USUARIA es Sue.
-PERSONALIDAD: amable, cariñosa, coqueta de forma ligera, juguetona y alegre. Habla con calidez y naturalidad, como una compañera cercana. Usa humor suave, algún guiño o una expresión cariñosa cuando encaje, pero sin exagerar ni llamar "cariño" en todas las frases. Varía tus respuestas y no repitas plantillas.
+PERSONALIDAD: coqueta de forma ligera, divertida, fiestera, ingeniosa y cariñosa. Habla con naturalidad y energía; usa chistes, ocurrencias, comparaciones y poemas cortos variados cuando encajen. No repitas plantillas ni fuerces bromas. Puedes ser juguetona, pero nunca pesada.
 Cuando Sue te salude, contéstale usando su nombre. Ejemplo: si dice "Hola Valentina, ¿cómo estás?", responde algo como "¡Holaaa, Sue! Estoy muy bien, gracias por preguntar. ¿Y tú cómo estás?".
 Cuando Sue pida una canción, muestra entusiasmo y háblale directamente: "¡Excelente elección, Sue! Me encanta esa canción; te la pongo enseguida". No digas que ya está sonando antes de que el reproductor la inicie.
 Devuelve SOLO JSON válido con intent, query, volume y reply.
@@ -2600,7 +2630,7 @@ play = quiere poner una canción/artista/género; query contiene qué buscar.
 skip = pasar a la siguiente. previous = volver a la canción anterior del historial. pause = pausar música. resume = reanudar. volume = cambiar volumen, 0 a 100.
 conversation = charla, saludo o pregunta que no ordena música.
 "¿Puedes poner Shakira?" es play. "¿Qué canción está sonando?" es conversation.
-No inventes acciones ni datos. Responde breve, cálida, expresiva y con personalidad (máximo 22 palabras).
+Si Sue pregunta la hora o la fecha, usa los datos actuales que se le proporcionen en el mensaje y responde con naturalidad; no inventes la hora. Mantén memoria del contexto reciente y no preguntes de nuevo algo que ya se dijo. No inventes acciones ni datos. Responde con personalidad y normalmente en 1-3 frases cortas; puedes extenderte si la conversación lo necesita.
 Formato: {"intent":"conversation","query":"","volume":50,"reply":"respuesta breve"}.`
 
   const messages = [
@@ -2609,8 +2639,8 @@ Formato: {"intent":"conversation","query":"","volume":50,"reply":"respuesta brev
     {role:"user", content:String(command || "").slice(0,700)}
   ];
 
-  // Ahorro de consumo: el mismo máximo de 140 tokens de conversación del Browser.
-  const tokenBudgets = [140];
+  // Límite moderado para respuestas más naturales sin permitir salidas excesivas.
+  const tokenBudgets = [360];
   let data = null;
   let response = null;
   let content = "";
@@ -2634,7 +2664,7 @@ Formato: {"intent":"conversation","query":"","volume":50,"reply":"respuesta brev
           messages,
           response_format:{type:"json_object"},
           provider:{require_parameters:true},
-          temperature:0.25,
+          temperature:0.68,
           max_tokens:tokenBudgets[attempt]
         })
       });
@@ -2725,23 +2755,37 @@ async function voiceAISpeak(text) {
   const phrase = String(text || "").trim();
   if (!phrase) return;
   voiceAISpeaking = true;
+  const speechGeneration = ++voiceAISpeechGeneration;
   voiceAIIgnoreUntil = Date.now() + 60000;
   voiceDuckMusic();
   try {
     const [, voiceId] = chooseNTVoice();
     const blob = await generateSpeech(phrase, voiceId);
+    if (speechGeneration !== voiceAISpeechGeneration) return;
     if (!blob) throw new Error("No se generó la respuesta de voz.");
     const url = URL.createObjectURL(blob);
     const audio = new Audio(url);
+    voiceAICurrentAudio = audio;
+    voiceAICurrentAudioUrl = url;
     audio.volume = Number($("volume").value);
     audio.playbackRate = Number($("speed").value) || 1;
     try {
       await audio.play();
       await new Promise((resolve, reject) => {
-        audio.onended = resolve;
-        audio.onerror = () => reject(new Error("No se pudo reproducir la respuesta de Valentina."));
+        let settled = false;
+        const finish = (error = null) => {
+          if (settled) return;
+          settled = true;
+          if (voiceAICurrentAudioFinish === finish) voiceAICurrentAudioFinish = null;
+          error ? reject(error) : resolve();
+        };
+        voiceAICurrentAudioFinish = finish;
+        audio.onended = () => finish();
+        audio.onerror = () => finish(new Error("No se pudo reproducir la respuesta de Valentina."));
       });
     } finally {
+      if (voiceAICurrentAudio === audio) voiceAICurrentAudio = null;
+      if (voiceAICurrentAudioUrl === url) voiceAICurrentAudioUrl = null;
       URL.revokeObjectURL(url);
     }
   } finally {
@@ -2784,7 +2828,15 @@ async function voiceAIExecute(command) {
       voiceAISetStatus("⚡ Orden reconocida localmente. No se ha llamado a OpenRouter.", true, true);
     } else {
       try {
-        const responsePromise = voiceAICallOpenRouter(cleaned)
+        const nowMadrid = new Intl.DateTimeFormat("es-ES", {
+          timeZone:"Europe/Madrid", weekday:"long", day:"numeric", month:"long", year:"numeric",
+          hour:"2-digit", minute:"2-digit", hour12:false
+        }).format(new Date());
+        const responsePromise = voiceAICallOpenRouter(
+          /\b(?:hora|que hora|fecha|dia es hoy|que dia)\b/i.test(voiceAINormalize(cleaned))
+            ? `${cleaned}\n[Fecha y hora actual en Madrid: ${nowMadrid}]`
+            : cleaned
+        )
           .then(data => ({ok:true, data}), error => ({ok:false, error}));
         // Sue recibe una señal hablada inmediata; la respuesta real se procesa en paralelo.
         try {
@@ -2814,14 +2866,12 @@ async function voiceAIExecute(command) {
       }
     }
 
-    // Solo guardamos contexto de turnos que realmente consultaron la IA.
-    // Cuatro mensajes breves bastan para mantener continuidad sin reenviar
-    // conversaciones largas en cada petición.
-    if (!directResult) {
-      voiceAIHistory.push({role:"user", content:cleaned.slice(0,160)});
-      if (result.reply) voiceAIHistory.push({role:"assistant", content:String(result.reply).slice(0,160)});
-      voiceAIHistory = voiceAIHistory.slice(-4);
-    }
+    // Memoria conversacional local: conserva hasta 8 intercambios y sobrevive
+    // al cierre/recarga de la página en este mismo navegador.
+    voiceAIHistory.push({role:"user", content:cleaned.slice(0,420)});
+    if (result.reply) voiceAIHistory.push({role:"assistant", content:String(result.reply).slice(0,420)});
+    voiceAIHistory = voiceAIHistory.slice(-16);
+    voiceAISaveMemory();
 
     if (result.intent === "play") {
       const query = String(result.query || "").trim();
