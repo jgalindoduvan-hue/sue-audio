@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#100b19">
-<title>Valentina V20.1 · Audio del chat · NT y música</title>
+<title>Valentina V20.2 · Audio del chat · NT y música</title>
 <style>
 :root{color-scheme:dark;--bg:#100b19;--panel:#1b1226;--line:#513166;--pink:#ff36cf;--purple:#a855f7;--text:#f8efff;--muted:#c4b3d2;--good:#6ee7a8;--bad:#ff8b9d}
 *{box-sizing:border-box}
@@ -307,7 +307,7 @@ footer{color:var(--muted);font-size:.82rem;padding:0 3px 20px}
 <h2 style="margin:0 0 10px">Comentarios recientes</h2>
 <div id="log"><div class="msg">Los comentarios nuevos aparecerán aquí.</div></div>
 </section>
-<footer>Valentina V20.1 · 24 de diciembre · NT · Música · Firebase rooms/main/messages</footer>
+<footer>Valentina V20.2 · 24 de diciembre · NT · Música · Firebase rooms/main/messages</footer>
 </main>
 
 <script type="module">
@@ -2581,7 +2581,7 @@ function voiceAIGetFallbackIntent(command) {
   const play = String(command).replace(/^(?:por favor|porfa|oye|hey)?\s*/i, "")
     .replace(/^valentina[\s,.:;!?-]*/i, "")
     .match(/^(?:(?:pon(?:me)?|reproduce(?:me)?|busca(?:me)?|quiero escuchar|quiero oir|pon a sonar|haz sonar)\s+)(?:(?:(?:la|una|otra) cancion(?:\s+de)?|canciones? de|el tema de|los temas de|algo de|musica de|un tema de|el tema)\s+)?(.+)$/i);
-  if (play?.[1]) return {intent:"play", query:play[1].replace(/[,.!?;:]+$/g,"").trim(), reply:"¡Excelente elección, Sue! Me encanta; voy a buscarla enseguida."};
+  if (play?.[1]) return {intent:"play", query:play[1].replace(/[,.!?;:]+$/g,"").trim(), reply:""};
   return {intent:"conversation", reply:"Ahora mismo no he podido conectar con mi cerebro de IA. ¿Me lo repites en un momento?"};
 }
 
@@ -2892,9 +2892,20 @@ async function voiceAIExecute(command) {
       voiceAISetStatus(`🎵 Buscando para reproducir ahora: ${query}`, true, true);
       const startedTrack = await musicPlayNowRequest("Sue", query);
       voiceAISetTranscript(`Reproduciendo ahora: ${startedTrack.title}`);
-      // La orden musical no lleva una frase de espera ni una respuesta hablada:
-      // al terminar el reconocimiento se restaura el reproductor y suena la canción.
-      voiceAISetStatus("Reproducción prioritaria iniciada. Sigo escuchando por si quieres otra cosa.", true, false);
+      // Primero termina la escucha y se restaura la música; después Valentina
+      // reacciona con una frase breve mientras la canción sigue sonando bajita.
+      voiceAIRestoreSilence(true);
+      const playReaction = pickDynamicPhrase([
+        `¡Buena elección, Sue! ${startedTrack.title} tiene muy buen ritmo. ¡Vamos por más!`,
+        `¡Esa sí que sí, Sue! Ya está sonando. ¡A disfrutarla!`,
+        `¡Me gusta esa elección, Sue! Vamos a darle ambiente a este directo.`,
+        `¡Temazo, Sue! Tú pides la música y yo pongo el ambiente.`,
+        `¡Eso es elegir bien, Sue! Que no pare la música.`,
+        `¡Marchando ese temazo! Vamos con toda, Sue.`,
+        `¡Uy, Sue, esta promete! ¡A disfrutarla juntas!`
+      ], "voice-play-reaction");
+      await voiceAISpeak(playReaction);
+      voiceAISetStatus("Canción iniciada. Sigo escuchando por si quieres otra cosa.", true, false);
     } else if (result.intent === "skip") {
       voiceAIResumeMusicAfterCommand = true;
       await voiceAISpeak(result.reply || "¡Vamos con la siguiente, Sue!");
